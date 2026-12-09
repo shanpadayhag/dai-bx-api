@@ -47,7 +47,7 @@ pub fn describe_sign_in_time(
     let time_zone_label = time_zone.iana_name().unwrap_or("UTC").to_owned();
     let signed_in_moment = Timestamp::from_millisecond(signed_in_unix_millis)
         .expect("a stored sign-in time is within the supported range")
-        .to_zoned(time_zone);
+        .to_zoned_datetime(time_zone);
     format!(
         "{} ({time_zone_label})",
         signed_in_moment.strftime("%a, %-d %b %Y, %-I:%M %p")
