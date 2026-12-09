@@ -15,7 +15,7 @@ use crate::cards::history::{move_shapes, read_history};
 use crate::cards::triggers::{import_linked_tasks, save_triggers};
 use crate::support::{
     SignedInPerson, build_test_app, delete_with_cookies, get_with_cookies, post_json_with_cookies,
-    response_json, sign_up_with_authenticator,
+    response_json, sign_in_new_person,
 };
 use crate::tasks::create::task_id_named;
 use crate::tracking::start::start_task;
@@ -114,7 +114,7 @@ async fn delete_list(db_pool: &PgPool, signed_in_person: &SignedInPerson, list_i
 async fn archiving_takes_the_card_off_the_board_and_pauses_only_unpaused_schedules(
     db_pool: PgPool,
 ) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(
         &db_pool,
         &signed_in_person,
@@ -193,7 +193,7 @@ async fn archiving_takes_the_card_off_the_board_and_pauses_only_unpaused_schedul
 
 #[sqlx::test]
 async fn lists_archived_cards_newest_first_and_leaves_them_off_the_board(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(
         &db_pool,
         &signed_in_person,
@@ -259,7 +259,7 @@ async fn lists_archived_cards_newest_first_and_leaves_them_off_the_board(db_pool
 
 #[sqlx::test]
 async fn restores_to_the_first_column_after_its_column_was_deleted(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(
         &db_pool,
         &signed_in_person,
@@ -283,7 +283,7 @@ async fn restores_to_the_first_column_after_its_column_was_deleted(db_pool: PgPo
 
 #[sqlx::test]
 async fn refuses_to_restore_onto_a_board_without_columns(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(&db_pool, &signed_in_person, &[("To Do", &["Release"])]).await;
     let release_card_id = card_id(&board, "Release").to_owned();
     archive_card(&db_pool, &signed_in_person, &release_card_id).await;
@@ -302,7 +302,7 @@ async fn refuses_to_restore_onto_a_board_without_columns(db_pool: PgPool) {
 async fn triggers_and_schedule_runs_leave_an_archived_card_alone_and_it_can_be_deleted(
     db_pool: PgPool,
 ) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(
         &db_pool,
         &signed_in_person,
@@ -368,8 +368,8 @@ async fn triggers_and_schedule_runs_leave_an_archived_card_alone_and_it_can_be_d
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_card_or_board(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(&db_pool, &owner, &[("To Do", &["Release"])]).await;
     let release_card_id = card_id(&board, "Release").to_owned();
 

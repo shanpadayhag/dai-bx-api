@@ -5,7 +5,7 @@ use sqlx::PgPool;
 
 use crate::support::{
     SignedInPerson, build_test_app, get_with_cookies, post_json, post_json_with_cookies,
-    response_json, send, sign_up_with_authenticator,
+    response_json, send, sign_in_new_person,
 };
 use crate::tasks::create::find_task_named;
 
@@ -54,7 +54,7 @@ fn nested_chain(chain_length: usize) -> serde_json::Value {
 
 #[sqlx::test]
 async fn imports_the_daily_plan_file_with_its_names_nesting_and_order(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let response = import_group(
         &db_pool,
@@ -97,7 +97,7 @@ async fn imports_the_daily_plan_file_with_its_names_nesting_and_order(db_pool: P
 
 #[sqlx::test]
 async fn adds_a_same_named_group_alongside_the_old_one(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let today_file = json!({ "name": "Today", "tasks": flat_tasks(2) });
 
     import_group(&db_pool, &signed_in_person, today_file.clone()).await;
@@ -112,7 +112,7 @@ async fn adds_a_same_named_group_alongside_the_old_one(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn imports_2000_tasks(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let response = import_group(
         &db_pool,
@@ -129,7 +129,7 @@ async fn imports_2000_tasks(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn imports_32_levels_deep(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let response = import_group(
         &db_pool,
@@ -143,7 +143,7 @@ async fn imports_32_levels_deep(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn names_the_problem_and_where_it_is(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let mut task_at_1999_unnamed = flat_tasks(1999);
     task_at_1999_unnamed[1998] = json!({ "name": "   ", "tasks": [] });
     let rejected_files = [
@@ -224,7 +224,7 @@ async fn names_the_problem_and_where_it_is(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_file_that_is_not_json(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let request = Request::post("/task-groups/import")
         .header("sec-fetch-site", "same-origin")
         .header(header::CONTENT_TYPE, "application/json")
@@ -243,7 +243,7 @@ async fn refuses_a_file_that_is_not_json(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_file_over_1_mb_with_a_json_error(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let response = import_group(
         &db_pool,

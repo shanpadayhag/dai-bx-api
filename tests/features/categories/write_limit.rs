@@ -3,13 +3,13 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use crate::categories::update::find_category_id;
-use crate::support::{build_test_app, patch_json_with_cookies, sign_up_with_authenticator};
+use crate::support::{build_test_app, patch_json_with_cookies, sign_in_new_person};
 
 const WRITE_LIMIT_PER_WINDOW: usize = 600;
 
 #[sqlx::test]
 async fn allows_600_writes_in_ten_minutes_then_answers_429_with_retry_after(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let work_category_id = find_category_id(&db_pool, &signed_in_person, "Work").await;
     let work_category_path = format!("/categories/{work_category_id}");
     let test_app = build_test_app(db_pool);

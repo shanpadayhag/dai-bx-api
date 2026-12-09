@@ -5,8 +5,7 @@ use sqlx::PgPool;
 
 use crate::categories::update::find_category_id;
 use crate::support::{
-    SignedInPerson, build_test_app, post_json_with_cookies, response_json, send,
-    sign_up_with_authenticator,
+    SignedInPerson, build_test_app, post_json_with_cookies, response_json, send, sign_in_new_person,
 };
 
 pub async fn post_event(
@@ -46,7 +45,7 @@ pub fn event_id(event_json: &serde_json::Value) -> &str {
 
 #[sqlx::test]
 async fn creates_a_planned_event(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let studies_category_id = find_category_id(&db_pool, &signed_in_person, "Studies").await;
 
     let response = post_event(
@@ -79,7 +78,7 @@ async fn creates_a_planned_event(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn keeps_an_event_s_own_time_zone_apart_from_the_zone_it_was_typed_in(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let response = post_event(
         &db_pool,
@@ -103,7 +102,7 @@ async fn keeps_an_event_s_own_time_zone_apart_from_the_zone_it_was_typed_in(db_p
 
 #[sqlx::test]
 async fn reads_a_typed_time_in_the_zone_s_own_daylight_saving_offset(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let summer_event = create_planned_event_in(
         &db_pool,
@@ -145,7 +144,7 @@ async fn create_planned_event_in(
 
 #[sqlx::test]
 async fn keeps_an_event_that_lasts_several_days(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let created_event = create_planned_event(
         &db_pool,
@@ -161,7 +160,7 @@ async fn keeps_an_event_that_lasts_several_days(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_bad_titles_and_times(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let rejected_bodies = [
         (
             "an empty title",
@@ -221,8 +220,8 @@ async fn refuses_bad_titles_and_times(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_category(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let other_category_id = find_category_id(&db_pool, &other_person, "Studies").await;
 
     let response = post_event(
@@ -256,7 +255,7 @@ async fn creating_an_event_needs_a_session(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_cross_site_event_write(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let cross_site_request = Request::post("/calendar/events")
         .header("sec-fetch-site", "cross-site")
         .header("content-type", "application/json")

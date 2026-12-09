@@ -11,7 +11,6 @@ pub mod cards;
 pub mod categories;
 mod core;
 mod health;
-mod invites;
 pub mod notifications;
 pub mod planning;
 mod search;

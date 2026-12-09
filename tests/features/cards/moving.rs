@@ -5,8 +5,7 @@ use sqlx::PgPool;
 use crate::board_lists::create::{board_with_lists, list_id};
 use crate::cards::create::{board_with_cards, card_id, card_titles_by_list};
 use crate::support::{
-    SignedInPerson, build_test_app, post_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    SignedInPerson, build_test_app, post_json_with_cookies, response_json, sign_in_new_person,
 };
 
 async fn move_card(
@@ -39,7 +38,7 @@ async fn moved_board(
 
 #[sqlx::test]
 async fn reorders_a_card_within_its_list(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(
         &db_pool,
         &signed_in_person,
@@ -89,7 +88,7 @@ async fn reorders_a_card_within_its_list(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn moves_a_card_to_another_list_and_renumbers_both(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(
         &db_pool,
         &signed_in_person,
@@ -148,8 +147,8 @@ async fn moves_a_card_to_another_list_and_renumbers_both(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_move_to_another_board_s_list_or_a_negative_position(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(&db_pool, &owner, &[("Backlog", &["A"])]).await;
     let owner_other_board = board_with_lists(&db_pool, &owner, &["Elsewhere"]).await;
     let foreign_board = board_with_lists(&db_pool, &other_person, &["Theirs"]).await;
@@ -180,8 +179,8 @@ async fn refuses_a_move_to_another_board_s_list_or_a_negative_position(db_pool: 
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_card(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(&db_pool, &owner, &[("Backlog", &["A"])]).await;
 
     let response = move_card(

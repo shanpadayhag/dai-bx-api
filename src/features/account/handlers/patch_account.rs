@@ -9,8 +9,9 @@ use crate::features::account::entities::account_profile::{
     ACCENT_COLOR_NAMES, AccentColor, ProfileChanges, THEME_MODE_NAMES, ThemeMode,
 };
 use crate::features::account::responses::account_profile_response::AccountProfileResponse;
-use crate::features::auth::handlers::post_sign_up::validate_name;
 use crate::features::throttling::entities::write_session::WriteSession;
+
+const MAX_NAME_CHARACTERS: usize = 100;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -55,4 +56,15 @@ pub async fn patch_account(
         .execute(&app_state.db_pool, write_session.user_id, &profile_changes)
         .await?;
     Ok(Json(account_profile.into()))
+}
+
+fn validate_name(entered_name: &str) -> Result<&str, AppError> {
+    let trimmed_name = entered_name.trim();
+    let name_character_count = trimmed_name.chars().count();
+    if name_character_count == 0 || name_character_count > MAX_NAME_CHARACTERS {
+        return Err(AppError::Validation(format!(
+            "name must be 1 to {MAX_NAME_CHARACTERS} characters"
+        )));
+    }
+    Ok(trimmed_name)
 }

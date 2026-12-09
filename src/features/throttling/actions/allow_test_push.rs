@@ -2,7 +2,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::features::throttling::data_sources::postgres::throttle_source::PostgresThrottleSource;
-use crate::features::throttling::entities::throttle_attempt::{
+use crate::features::throttling::entities::throttle_limit::{
     TEST_PUSH_LIMIT, TEST_PUSH_WINDOW_SECONDS, test_push_key,
 };
 use crate::features::throttling::error::ThrottleError;

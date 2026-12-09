@@ -11,7 +11,7 @@ use crate::card_schedules::pause::pause_schedule;
 use crate::cards::create::{add_card, card};
 use crate::categories::update::find_category_id;
 use crate::support::{
-    SignedInPerson, build_test_app, get_with_cookies, response_json, sign_up_with_authenticator,
+    SignedInPerson, build_test_app, get_with_cookies, response_json, sign_in_new_person,
 };
 
 pub async fn calendar_week(
@@ -46,7 +46,7 @@ pub async fn read_board(
 
 #[sqlx::test]
 async fn shows_the_soonest_active_schedule_on_the_board_tile(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     add_card(
         &db_pool,
@@ -95,7 +95,7 @@ async fn shows_the_soonest_active_schedule_on_the_board_tile(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn shows_moves_and_blocks_ahead_on_the_calendar(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let studies_category_id = find_category_id(&db_pool, &signed_in_person, "Studies").await;
     let weekly_schedule = create_schedule(

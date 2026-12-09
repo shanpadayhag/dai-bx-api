@@ -3,13 +3,11 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use crate::boards::create::{board_id, create_board};
-use crate::support::{
-    build_test_app, get, get_with_cookies, response_json, sign_up_with_authenticator,
-};
+use crate::support::{build_test_app, get, get_with_cookies, response_json, sign_in_new_person};
 
 #[sqlx::test]
 async fn a_new_account_has_no_boards(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let response = get_with_cookies(
         build_test_app(db_pool),
@@ -24,8 +22,8 @@ async fn a_new_account_has_no_boards(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn lists_only_the_person_s_boards_by_name_ignoring_case_then_oldest_first(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let studies_board = create_board(&db_pool, &signed_in_person, "studies").await;
     let first_personal_board = create_board(&db_pool, &signed_in_person, "Personal").await;
     let avvoka_board = create_board(&db_pool, &signed_in_person, "avvoka").await;

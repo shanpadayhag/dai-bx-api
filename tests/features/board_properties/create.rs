@@ -5,8 +5,7 @@ use sqlx::PgPool;
 
 use crate::boards::create::{board_id, create_board};
 use crate::support::{
-    SignedInPerson, build_test_app, post_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    SignedInPerson, build_test_app, post_json_with_cookies, response_json, sign_in_new_person,
 };
 
 pub async fn post_property(
@@ -140,7 +139,7 @@ pub async fn assert_error(
 
 #[sqlx::test]
 async fn adds_each_property_last_with_trimmed_names_and_lowercase_colors(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let created_board = create_board(&db_pool, &signed_in_person, "Personal").await;
 
     add_property(
@@ -199,7 +198,7 @@ async fn adds_each_property_last_with_trimmed_names_and_lowercase_colors(db_pool
 
 #[sqlx::test]
 async fn answers_conflict_for_a_name_already_taken_in_any_case(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_size_and_link(&db_pool, &signed_in_person).await;
 
     let taken_property = post_property(
@@ -237,7 +236,7 @@ async fn answers_conflict_for_a_name_already_taken_in_any_case(db_pool: PgPool) 
 
 #[sqlx::test]
 async fn refuses_a_choice_without_options_and_options_on_other_kinds(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let created_board = create_board(&db_pool, &signed_in_person, "Personal").await;
 
     let empty_choice = post_property(
@@ -271,7 +270,7 @@ async fn refuses_a_choice_without_options_and_options_on_other_kinds(db_pool: Pg
 
 #[sqlx::test]
 async fn refuses_a_bad_name_or_color(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let created_board = create_board(&db_pool, &signed_in_person, "Personal").await;
     let long_name = "a".repeat(51);
 
@@ -306,7 +305,7 @@ async fn refuses_a_bad_name_or_color(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_twenty_first_property_and_a_fifty_first_option(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let created_board = create_board(&db_pool, &signed_in_person, "Personal").await;
     let mut board = created_board.clone();
     for property_number in 1..=20 {
@@ -355,8 +354,8 @@ async fn refuses_a_twenty_first_property_and_a_fifty_first_option(db_pool: PgPoo
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_board_or_a_malformed_id(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let created_board = create_board(&db_pool, &owner, "Personal").await;
 
     let foreign_create = post_property(

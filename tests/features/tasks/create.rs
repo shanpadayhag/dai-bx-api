@@ -4,7 +4,7 @@ use sqlx::PgPool;
 
 use crate::support::{
     SignedInPerson, build_test_app, get_with_cookies, post_json, post_json_with_cookies,
-    response_json, sign_up_with_authenticator,
+    response_json, sign_in_new_person,
 };
 use crate::task_groups::create::create_group;
 use crate::tasks::completion::set_task_done;
@@ -77,7 +77,7 @@ pub async fn add_task_chain(
 
 #[sqlx::test]
 async fn adds_a_top_level_task_last_and_returns_the_group_s_tasks(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
     add_task(&db_pool, &signed_in_person, &task_group_id, "First", None).await;
 
@@ -103,7 +103,7 @@ async fn adds_a_top_level_task_last_and_returns_the_group_s_tasks(db_pool: PgPoo
 
 #[sqlx::test]
 async fn adds_subtasks_last_under_their_parent(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
     let parent_tasks = add_task(&db_pool, &signed_in_person, &task_group_id, "Parent", None).await;
     let parent_task_id = task_id_named(&parent_tasks, "Parent");
@@ -132,7 +132,7 @@ async fn adds_subtasks_last_under_their_parent(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn allows_32_levels_and_refuses_the_33rd(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
     let deepest_task_id = add_task_chain(&db_pool, &signed_in_person, &task_group_id, 32).await;
 
@@ -153,7 +153,7 @@ async fn allows_32_levels_and_refuses_the_33rd(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn reopens_done_ancestors_when_a_subtask_is_added_under_them(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
     let deepest_task_id = add_task_chain(&db_pool, &signed_in_person, &task_group_id, 2).await;
     let chain_tasks = response_json(
@@ -194,7 +194,7 @@ async fn reopens_done_ancestors_when_a_subtask_is_added_under_them(db_pool: PgPo
 
 #[sqlx::test]
 async fn refuses_a_name_that_is_empty_or_too_long(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
 
     for rejected_name in [" ", &"a".repeat(501)] {
@@ -216,8 +216,8 @@ async fn refuses_a_name_that_is_empty_or_too_long(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_group_or_parent(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let owner_group_id = create_group_id(&db_pool, &owner).await;
     let owner_tasks = add_task(&db_pool, &owner, &owner_group_id, "Mine", None).await;
     let owner_task_id = task_id_named(&owner_tasks, "Mine");
@@ -244,7 +244,7 @@ async fn answers_not_found_for_someone_else_s_group_or_parent(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn adding_a_task_needs_a_session(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
 
     let response = post_json(

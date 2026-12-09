@@ -10,12 +10,12 @@ use crate::boards::create::board_id;
 use crate::cards::create::{NEW_CARD_NOTES, add_card, card_id};
 use crate::support::{
     build_test_app, get_with_cookies, patch_json_with_cookies, put_json_with_cookies,
-    response_json, sign_up_with_authenticator,
+    response_json, sign_in_new_person,
 };
 
 #[sqlx::test]
 async fn exports_a_list_s_cards_in_order_with_notes_and_named_values(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_size_and_link(&db_pool, &signed_in_person).await;
     add_property(
         &db_pool,
@@ -118,8 +118,8 @@ async fn exports_a_list_s_cards_in_order_with_notes_and_named_values(db_pool: Pg
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_list_or_without_a_session(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let board = board_with_size_and_link(&db_pool, &owner).await;
     let board = add_list(&db_pool, &owner, board_id(&board), "Backlog").await;
     let export_path = format!("/lists/{}/export", list_id(&board, "Backlog"));

@@ -3,14 +3,13 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use crate::support::{
-    build_test_app, delete_with_cookies, get_with_cookies, response_json,
-    sign_up_with_authenticator,
+    build_test_app, delete_with_cookies, get_with_cookies, response_json, sign_in_new_person,
 };
 use crate::task_groups::create::create_group;
 
 #[sqlx::test]
 async fn deletes_a_group(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let today_group = create_group(&db_pool, &signed_in_person, json!({ "name": "Today" })).await;
 
     let response = delete_with_cookies(
@@ -42,8 +41,8 @@ async fn deletes_a_group(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_or_a_deleted_group(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let owner_group = create_group(&db_pool, &owner, json!({ "name": "Mine" })).await;
     let owner_group_path = format!(
         "/task-groups/{}",
@@ -75,7 +74,7 @@ async fn answers_not_found_for_someone_else_s_or_a_deleted_group(db_pool: PgPool
 
 #[sqlx::test]
 async fn deleting_a_group_needs_a_session(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let today_group = create_group(&db_pool, &signed_in_person, json!({ "name": "Today" })).await;
 
     let response = delete_with_cookies(

@@ -4,7 +4,7 @@ use sqlx::PgPool;
 
 use crate::support::{
     SignedInPerson, build_test_app, get_with_cookies, patch_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    sign_in_new_person,
 };
 
 pub async fn find_category_id(
@@ -33,7 +33,7 @@ pub async fn find_category_id(
 
 #[sqlx::test]
 async fn renames_and_recolors_a_category(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let studies_category_id = find_category_id(&db_pool, &signed_in_person, "Studies").await;
 
     let response = patch_json_with_cookies(
@@ -53,7 +53,7 @@ async fn renames_and_recolors_a_category(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn changes_only_the_fields_sent(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let work_category_id = find_category_id(&db_pool, &signed_in_person, "Work").await;
 
     let response = patch_json_with_cookies(
@@ -72,7 +72,7 @@ async fn changes_only_the_fields_sent(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_renaming_to_another_category_s_name(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let work_category_id = find_category_id(&db_pool, &signed_in_person, "Work").await;
 
     let response = patch_json_with_cookies(
@@ -88,7 +88,7 @@ async fn refuses_renaming_to_another_category_s_name(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_bad_name_or_color(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let work_category_id = find_category_id(&db_pool, &signed_in_person, "Work").await;
 
     for rejected_changes in [json!({ "name": "" }), json!({ "color": "blue" })] {
@@ -106,8 +106,8 @@ async fn refuses_a_bad_name_or_color(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_category(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let owner_category_id = find_category_id(&db_pool, &owner, "Goals").await;
 
     let response = patch_json_with_cookies(
@@ -127,7 +127,7 @@ async fn answers_not_found_for_someone_else_s_category(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_an_id_that_is_not_a_uuid(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let response = patch_json_with_cookies(
         build_test_app(db_pool),
@@ -142,7 +142,7 @@ async fn answers_not_found_for_an_id_that_is_not_a_uuid(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn updating_a_category_needs_a_session(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let work_category_id = find_category_id(&db_pool, &signed_in_person, "Work").await;
 
     let response = patch_json_with_cookies(

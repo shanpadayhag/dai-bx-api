@@ -7,7 +7,7 @@ use crate::boards::create::board_id;
 use crate::cards::create::{add_card, card, card_id};
 use crate::support::{
     SignedInPerson, build_test_app, delete_with_cookies, get_with_cookies, response_json,
-    sign_up_with_authenticator,
+    sign_in_new_person,
 };
 use crate::tasks::completion::set_task_done;
 use crate::tasks::create::{find_task_named, task_id_named};
@@ -83,7 +83,7 @@ fn linked_counts(board: &serde_json::Value, card_title: &str) -> (i64, i64) {
 
 #[sqlx::test]
 async fn links_each_top_level_task_and_ignores_a_subtask_s_card(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_two_cards(&db_pool, &signed_in_person).await;
 
     let group_tasks = import_linked_group(&db_pool, &signed_in_person, &board).await;
@@ -131,8 +131,8 @@ async fn links_each_top_level_task_and_ignores_a_subtask_s_card(db_pool: PgPool)
 
 #[sqlx::test]
 async fn writes_nothing_when_a_card_reference_is_bad_and_names_where(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let owner_board = board_with_two_cards(&db_pool, &owner).await;
     let other_board = board_with_two_cards(&db_pool, &other_person).await;
 
@@ -177,7 +177,7 @@ fn uuid_like_but_missing() -> String {
 
 #[sqlx::test]
 async fn counts_follow_completing_and_reopening_linked_tasks(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_two_cards(&db_pool, &signed_in_person).await;
     let group_tasks = import_linked_group(&db_pool, &signed_in_person, &board).await;
     let draft_task_id = task_id_named(&group_tasks, "Spec – draft");
@@ -211,7 +211,7 @@ async fn counts_follow_completing_and_reopening_linked_tasks(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn deleting_the_card_keeps_its_tasks_without_a_link(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_two_cards(&db_pool, &signed_in_person).await;
     let group_tasks = import_linked_group(&db_pool, &signed_in_person, &board).await;
     let group_id = group_tasks["group"]["id"].as_str().expect("a group id");

@@ -8,7 +8,7 @@ use crate::card_schedules::create::{
 use crate::cards::create::add_card;
 use crate::support::{
     SignedInPerson, build_test_app, get_with_cookies, post_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    sign_in_new_person,
 };
 
 pub async fn get_history(
@@ -86,7 +86,7 @@ async fn run_now(db_pool: &PgPool, signed_in_person: &SignedInPerson, schedule_i
 
 #[sqlx::test]
 async fn records_a_drag_a_reorder_and_a_schedule_run_that_moves(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     add_card(
         &db_pool,
@@ -140,7 +140,7 @@ async fn records_a_drag_a_reorder_and_a_schedule_run_that_moves(db_pool: PgPool)
 async fn a_drop_back_in_the_same_place_or_a_run_that_finds_the_card_there_adds_nothing(
     db_pool: PgPool,
 ) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let once_schedule = create_schedule(
         &db_pool,
@@ -168,7 +168,7 @@ async fn a_drop_back_in_the_same_place_or_a_run_that_finds_the_card_there_adds_n
 
 #[sqlx::test]
 async fn pages_history_newest_first_fifty_at_a_time(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let bounce_list_ids = [&scheduled_card.to_do_list_id, &scheduled_card.doing_list_id];
     for move_number in 0..52 {
@@ -225,8 +225,8 @@ async fn pages_history_newest_first_fifty_at_a_time(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_history_and_refuses_bad_paging(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &owner).await;
 
     let foreign_response = get_history(&db_pool, &other_person, &scheduled_card.card_id, "").await;

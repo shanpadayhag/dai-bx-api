@@ -8,8 +8,7 @@ use sqlx::PgPool;
 use crate::calendar_events::create::event_id;
 use crate::cards::create::{board_with_cards, card_id};
 use crate::support::{
-    SignedInPerson, build_test_app, post_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    SignedInPerson, build_test_app, post_json_with_cookies, response_json, sign_in_new_person,
 };
 use crate::tasks::create::{add_task, create_group_id, find_task_named, task_id_named};
 use crate::tracking::running::list_running;
@@ -40,7 +39,7 @@ pub fn minutes_from_now(minute_count: i64) -> String {
 
 #[sqlx::test]
 async fn a_finish_a_moment_ahead_ends_the_event_at_now(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
     let running_item = start_task(&db_pool, &signed_in_person, &task_id).await;
 
@@ -65,7 +64,7 @@ async fn a_finish_a_moment_ahead_ends_the_event_at_now(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn a_finish_at_the_last_check_in_keeps_the_rest_as_trimmed_time(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
     let running_item = start_task(&db_pool, &signed_in_person, &task_id).await;
     std::thread::sleep(Duration::from_millis(20));
@@ -95,7 +94,7 @@ async fn a_finish_at_the_last_check_in_keeps_the_rest_as_trimmed_time(db_pool: P
 
 #[sqlx::test]
 async fn a_finish_at_a_chosen_time_keeps_that_time(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
     let running_item = start_task(&db_pool, &signed_in_person, &task_id).await;
     std::thread::sleep(Duration::from_millis(20));
@@ -118,7 +117,7 @@ async fn a_finish_at_a_chosen_time_keeps_that_time(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_an_end_outside_the_start_and_now(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
     let running_item = start_task(&db_pool, &signed_in_person, &task_id).await;
     let starts_at = running_item["startsAt"]
@@ -158,7 +157,7 @@ async fn refuses_an_end_outside_the_start_and_now(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_to_finish_an_event_twice(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
     let running_item = start_task(&db_pool, &signed_in_person, &task_id).await;
     let first_response = post_finish(
@@ -183,7 +182,7 @@ async fn refuses_to_finish_an_event_twice(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn marking_it_done_completes_the_task_and_its_subtasks(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
     let group_tasks = add_task(&db_pool, &signed_in_person, &task_group_id, "Release", None).await;
     let release_task_id = task_id_named(&group_tasks, "Release");
@@ -219,7 +218,7 @@ async fn marking_it_done_completes_the_task_and_its_subtasks(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_to_mark_a_card_done_and_keeps_it_running(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(
         &db_pool,
         &signed_in_person,
@@ -250,8 +249,8 @@ async fn refuses_to_mark_a_card_done_and_keeps_it_running(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_another_person_s_event(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let (task_id, _) = add_top_level_task(&db_pool, &owner, "Write the changelog").await;
     let running_item = start_task(&db_pool, &owner, &task_id).await;
 

@@ -6,8 +6,7 @@ use crate::card_schedules::create::{
     board_with_review_card, create_schedule, merged, once_at, read_card, schedule_id, weekly_review,
 };
 use crate::support::{
-    SignedInPerson, build_test_app, patch_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    SignedInPerson, build_test_app, patch_json_with_cookies, response_json, sign_in_new_person,
 };
 
 pub async fn patch_schedule(
@@ -27,7 +26,7 @@ pub async fn patch_schedule(
 
 #[sqlx::test]
 async fn changes_a_schedule_s_target_time_and_repeat(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let weekly_schedule = create_schedule(
         &db_pool,
@@ -77,7 +76,7 @@ async fn changes_a_schedule_s_target_time_and_repeat(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn turns_a_repeating_schedule_into_a_once_schedule(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let weekly_schedule = create_schedule(
         &db_pool,
@@ -104,8 +103,8 @@ async fn turns_a_repeating_schedule_into_a_once_schedule(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_bad_change_and_answers_not_found_for_someone_else_s_schedule(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let other_board = board_with_review_card(&db_pool, &signed_in_person).await;
     let weekly_schedule = create_schedule(

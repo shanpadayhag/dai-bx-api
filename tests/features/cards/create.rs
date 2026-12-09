@@ -5,7 +5,7 @@ use sqlx::PgPool;
 use crate::board_lists::create::{board_with_lists, list_id};
 use crate::support::{
     SignedInPerson, build_test_app, get_with_cookies, post_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    sign_in_new_person,
 };
 
 pub const NEW_CARD_NOTES: &str = "## Outcome\n\n## Context\n\n## Open questions\n\n## Done when\n";
@@ -88,7 +88,7 @@ pub fn card_titles_by_list(board: &serde_json::Value, list_name: &str) -> Vec<St
 
 #[sqlx::test]
 async fn adds_each_card_last_in_its_list_with_a_trimmed_title(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let board = board_with_cards(
         &db_pool,
@@ -124,7 +124,7 @@ async fn adds_each_card_last_in_its_list_with_a_trimmed_title(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn starts_a_new_card_s_notes_from_the_outline(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(&db_pool, &signed_in_person, &[("Backlog", &["Plan"])]).await;
 
     let card_detail = response_json(
@@ -142,7 +142,7 @@ async fn starts_a_new_card_s_notes_from_the_outline(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_title_that_is_empty_or_too_long(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_lists(&db_pool, &signed_in_person, &["Backlog"]).await;
 
     for rejected_title in ["   ", &"a".repeat(501)] {
@@ -171,8 +171,8 @@ async fn refuses_a_title_that_is_empty_or_too_long(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_list(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let board = board_with_lists(&db_pool, &owner, &["Backlog"]).await;
 
     let response = post_json_with_cookies(
@@ -188,7 +188,7 @@ async fn answers_not_found_for_someone_else_s_list(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn adding_a_card_needs_a_session(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_lists(&db_pool, &signed_in_person, &["Backlog"]).await;
 
     let response = post_json_with_cookies(

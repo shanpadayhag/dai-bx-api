@@ -2,7 +2,6 @@ use serde::Serialize;
 
 pub const ACCENT_COLOR_NAMES: &str = "blue, indigo, teal, violet or graphite";
 pub const THEME_MODE_NAMES: &str = "light, dark or system";
-pub const ACCOUNT_DELETION_CONFIRMATION: &str = "delete my account";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, sqlx::Type)]
 #[serde(rename_all = "lowercase")]

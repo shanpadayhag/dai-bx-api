@@ -3,13 +3,13 @@ use sqlx::PgPool;
 
 use crate::search::{listed_values, search_for};
 use crate::support::{
-    build_test_app, capture_logs, get, get_with_cookies, response_json, sign_up_with_authenticator,
+    build_test_app, capture_logs, get, get_with_cookies, response_json, sign_in_new_person,
 };
 use crate::tracking::start::add_top_level_task;
 
 #[sqlx::test]
 async fn a_search_over_every_kind_returns_all_four_sections(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let search_results = search_for(&db_pool, &signed_in_person, "q=plan").await;
 
@@ -21,7 +21,7 @@ async fn a_search_over_every_kind_returns_all_four_sections(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn a_search_for_one_kind_returns_only_that_section(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     add_top_level_task(&db_pool, &signed_in_person, "Plan the week").await;
 
     let search_results =
@@ -41,7 +41,7 @@ async fn a_search_for_one_kind_returns_only_that_section(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn shows_five_results_per_section_by_default(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     for task_number in 1..=6 {
         add_top_level_task(&db_pool, &signed_in_person, &format!("Plan {task_number}")).await;
     }
@@ -54,7 +54,7 @@ async fn shows_five_results_per_section_by_default(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn a_query_with_no_words_returns_empty_sections(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     add_top_level_task(&db_pool, &signed_in_person, "Plan the week").await;
 
     let search_results = search_for(&db_pool, &signed_in_person, "q=%21%21%20%26%20%3A%2A").await;
@@ -64,7 +64,7 @@ async fn a_query_with_no_words_returns_empty_sections(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_each_bad_parameter_with_422(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let too_long_query = "a".repeat(201);
     for (search_parameters, expected_message) in [
         (String::from(""), "q is required"),
@@ -102,7 +102,7 @@ async fn refuses_a_search_without_a_session_with_401(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn search_results_are_never_stored_by_the_browser(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let response = get_with_cookies(
         build_test_app(db_pool),
@@ -122,7 +122,7 @@ async fn search_results_are_never_stored_by_the_browser(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn the_typed_query_never_reaches_the_logs(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (captured_logs, _subscriber_guard) = capture_logs();
 
     for search_parameters in ["q=secretword", "q=secretword&limit=99"] {

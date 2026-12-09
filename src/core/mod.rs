@@ -7,7 +7,6 @@ pub mod http_client;
 pub mod idle_length;
 pub mod json_field;
 pub mod logging;
-pub mod mail_transport;
 pub mod middlewares;
 pub mod recurrence;
 pub mod request_context;

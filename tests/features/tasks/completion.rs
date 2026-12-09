@@ -5,8 +5,7 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use crate::support::{
-    SignedInPerson, build_test_app, post_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    SignedInPerson, build_test_app, post_json_with_cookies, response_json, sign_in_new_person,
 };
 use crate::tasks::create::{add_task, create_group_id, find_task_named, task_id_named};
 
@@ -103,7 +102,7 @@ async fn seed_family(db_pool: &PgPool, signed_in_person: &SignedInPerson) -> ser
 
 #[sqlx::test]
 async fn completing_a_parent_completes_every_open_task_beneath_it(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let family_tasks = seed_family(&db_pool, &signed_in_person).await;
 
     let group_tasks = set_task_done(
@@ -128,7 +127,7 @@ async fn completing_a_parent_completes_every_open_task_beneath_it(db_pool: PgPoo
 
 #[sqlx::test]
 async fn reopening_a_deep_subtask_reopens_its_done_ancestors_but_no_descendants(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let family_tasks = seed_family(&db_pool, &signed_in_person).await;
     set_task_done(
         &db_pool,
@@ -155,7 +154,7 @@ async fn reopening_a_deep_subtask_reopens_its_done_ancestors_but_no_descendants(
 
 #[sqlx::test]
 async fn completing_the_last_open_child_leaves_the_parent_open(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let family_tasks = seed_family(&db_pool, &signed_in_person).await;
     set_task_done(
         &db_pool,
@@ -181,7 +180,7 @@ async fn completing_the_last_open_child_leaves_the_parent_open(db_pool: PgPool) 
 
 #[sqlx::test]
 async fn completing_or_reopening_twice_changes_nothing(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let family_tasks = seed_family(&db_pool, &signed_in_person).await;
     let neighbour_task_id = task_id_named(&family_tasks, "Neighbour");
 
@@ -198,8 +197,8 @@ async fn completing_or_reopening_twice_changes_nothing(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_or_a_malformed_task(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let owner_tasks = seed_family(&db_pool, &owner).await;
     let owner_task_id = task_id_named(&owner_tasks, "Parent");
 
@@ -226,7 +225,7 @@ async fn answers_not_found_for_someone_else_s_or_a_malformed_task(db_pool: PgPoo
 
 #[sqlx::test]
 async fn completing_a_task_needs_a_session(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let family_tasks = seed_family(&db_pool, &signed_in_person).await;
 
     let response = post_json_with_cookies(

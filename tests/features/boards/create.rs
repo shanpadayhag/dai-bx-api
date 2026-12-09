@@ -5,7 +5,7 @@ use sqlx::PgPool;
 
 use crate::support::{
     SignedInPerson, build_test_app, post_json, post_json_with_cookies, response_json, send,
-    sign_up_with_authenticator,
+    sign_in_new_person,
 };
 
 pub async fn create_board(
@@ -30,7 +30,7 @@ pub fn board_id(board: &serde_json::Value) -> &str {
 
 #[sqlx::test]
 async fn creates_an_empty_board_with_a_trimmed_name(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let created_board = create_board(&db_pool, &signed_in_person, "  Personal  ").await;
 
@@ -47,7 +47,7 @@ async fn creates_an_empty_board_with_a_trimmed_name(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_name_that_is_empty_or_too_long(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     for rejected_name in ["   ", &"a".repeat(101)] {
         let response = post_json_with_cookies(
@@ -86,7 +86,7 @@ async fn creating_a_board_needs_a_session(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_cross_site_board_write(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let cross_site_request = Request::post("/boards")
         .header("sec-fetch-site", "cross-site")
         .header("content-type", "application/json")

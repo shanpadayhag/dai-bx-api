@@ -3,13 +3,13 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use crate::calendar_events::create::{create_planned_event, event_id};
-use crate::support::{build_test_app, patch_json_with_cookies, sign_up_with_authenticator};
+use crate::support::{build_test_app, patch_json_with_cookies, sign_in_new_person};
 
 const WRITE_LIMIT_PER_WINDOW: usize = 600;
 
 #[sqlx::test]
 async fn event_writes_share_the_600_writes_in_ten_minutes_limit(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let gym_event = create_planned_event(
         &db_pool,
         &signed_in_person,

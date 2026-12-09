@@ -5,8 +5,7 @@ use sqlx::PgPool;
 use crate::calendar_events::create::{create_planned_event, event_id};
 use crate::categories::update::find_category_id;
 use crate::support::{
-    SignedInPerson, build_test_app, patch_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    SignedInPerson, build_test_app, patch_json_with_cookies, response_json, sign_in_new_person,
 };
 
 pub async fn patch_event(
@@ -26,7 +25,7 @@ pub async fn patch_event(
 
 #[sqlx::test]
 async fn changes_a_planned_event_s_title_category_and_times(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let studies_category_id = find_category_id(&db_pool, &signed_in_person, "Studies").await;
     let gym_event = create_planned_event(
         &db_pool,
@@ -63,7 +62,7 @@ async fn changes_a_planned_event_s_title_category_and_times(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn leaves_missing_fields_alone_and_clears_a_null_category(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let studies_category_id = find_category_id(&db_pool, &signed_in_person, "Studies").await;
     let gym_event = create_planned_event(
         &db_pool,
@@ -98,7 +97,7 @@ async fn leaves_missing_fields_alone_and_clears_a_null_category(db_pool: PgPool)
 
 #[sqlx::test]
 async fn refuses_changes_that_break_the_planned_rules(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let gym_event = create_planned_event(
         &db_pool,
         &signed_in_person,
@@ -154,8 +153,8 @@ async fn refuses_changes_that_break_the_planned_rules(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_event_or_category(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let their_event = create_planned_event(
         &db_pool,
         &other_person,
@@ -203,7 +202,7 @@ async fn answers_not_found_for_someone_else_s_event_or_category(db_pool: PgPool)
 
 #[sqlx::test]
 async fn changing_an_event_needs_a_session(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let gym_event = create_planned_event(
         &db_pool,
         &signed_in_person,

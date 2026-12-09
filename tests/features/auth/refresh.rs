@@ -7,7 +7,7 @@ use sqlx::PgPool;
 use crate::support::{
     build_test_app, cookie_value, find_set_cookie, get_with_cookies, post_json_with_cookies,
     recorded_event_types, response_json, session_cookie_header, set_cookie_headers,
-    sign_up_with_authenticator,
+    sign_in_new_person,
 };
 
 async fn refresh(db_pool: &PgPool, cookie_header: &str) -> Response<Body> {
@@ -47,7 +47,7 @@ fn refresh_max_age_seconds(set_cookies: &[String]) -> i64 {
 
 #[sqlx::test]
 async fn refresh_rotates_both_tokens_and_moves_last_seen(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     run_statement(
         &db_pool,
         "UPDATE sessions SET last_seen_at = now() - interval '1 day'",
@@ -85,7 +85,7 @@ async fn refresh_rotates_both_tokens_and_moves_last_seen(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refresh_accepts_the_previous_token_once_more_within_30_seconds(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let first_response = refresh(&db_pool, &signed_in_person.session_cookies).await;
     assert_eq!(first_response.status(), StatusCode::OK);
 
@@ -101,7 +101,7 @@ async fn refresh_accepts_the_previous_token_once_more_within_30_seconds(db_pool:
 
 #[sqlx::test]
 async fn refresh_treats_a_third_use_of_a_replaced_token_as_reuse(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let first_response = refresh(&db_pool, &signed_in_person.session_cookies).await;
     let first_cookies = session_cookie_header(&set_cookie_headers(&first_response));
     refresh(&db_pool, &signed_in_person.session_cookies).await;
@@ -117,7 +117,7 @@ async fn refresh_treats_a_third_use_of_a_replaced_token_as_reuse(db_pool: PgPool
 
 #[sqlx::test]
 async fn refresh_revokes_the_session_when_a_token_is_reused_after_30_seconds(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let first_response = refresh(&db_pool, &signed_in_person.session_cookies).await;
     let renewed_cookies = session_cookie_header(&set_cookie_headers(&first_response));
     run_statement(
@@ -159,7 +159,7 @@ async fn refresh_returns_401_without_a_known_refresh_token(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refresh_does_not_accept_an_access_token(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let access_value = cookie_value(&signed_in_person.session_cookies, "__Host-daibx_access");
 
     let response = refresh(&db_pool, &format!("__Host-daibx_refresh={access_value}")).await;
@@ -169,13 +169,13 @@ async fn refresh_does_not_accept_an_access_token(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refresh_returns_401_for_a_session_idle_over_7_days_or_older_than_30_days(db_pool: PgPool) {
-    let idle_person = sign_up_with_authenticator(&db_pool).await;
+    let idle_person = sign_in_new_person(&db_pool).await;
     run_statement(
         &db_pool,
         "UPDATE sessions SET last_seen_at = now() - interval '7 days 1 minute'",
     )
     .await;
-    let old_person = sign_up_with_authenticator(&db_pool).await;
+    let old_person = sign_in_new_person(&db_pool).await;
     run_statement(
         &db_pool,
         "UPDATE sessions SET created_at = now() - interval '30 days 1 minute' WHERE last_seen_at > now() - interval '1 day'",
@@ -198,7 +198,7 @@ async fn refresh_returns_401_for_a_session_idle_over_7_days_or_older_than_30_day
 
 #[sqlx::test]
 async fn refresh_caps_the_new_refresh_token_at_the_30_day_session_limit(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     run_statement(
         &db_pool,
         "UPDATE sessions SET created_at = now() - interval '29 days'",

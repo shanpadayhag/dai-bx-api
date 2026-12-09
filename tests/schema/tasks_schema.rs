@@ -1,8 +1,10 @@
 use sqlx::PgPool;
-use sqlx::migrate::Migrator;
 use sqlx::types::Uuid;
 
-use crate::support::{count_rows, seed_user};
+use crate::support::{
+    DROP_MOVED_SIGN_IN_DATA_VERSION, count_rows, migrate_between, seed_user,
+    seed_user_with_password,
+};
 
 const DEFAULT_CATEGORY_BACKFILL_SQL: &str =
     include_str!("../../migrations/20261028090100_backfill_default_categories.sql");
@@ -266,29 +268,15 @@ async fn refuses_values_outside_the_column_rules(db_pool: PgPool) {
 
 #[sqlx::test(migrations = false)]
 async fn gives_every_existing_account_the_four_default_categories_once(db_pool: PgPool) {
-    let migrator = Migrator::new(std::path::Path::new("./migrations"))
-        .await
-        .expect("migrations should load");
     let tasks_schema_version = 20261028090000;
-    for migration in migrator
-        .iter()
-        .filter(|migration| migration.version < tasks_schema_version)
-    {
-        sqlx::raw_sql(migration.sql.clone())
-            .execute(&db_pool)
-            .await
-            .expect("earlier migration should apply");
-    }
-    let user_id = seed_user(&db_pool, "existing@example.com").await;
-    for migration in migrator
-        .iter()
-        .filter(|migration| migration.version >= tasks_schema_version)
-    {
-        sqlx::raw_sql(migration.sql.clone())
-            .execute(&db_pool)
-            .await
-            .expect("tasks migration should apply");
-    }
+    migrate_between(&db_pool, 0, tasks_schema_version).await;
+    let user_id = seed_user_with_password(&db_pool, "existing@example.com").await;
+    migrate_between(
+        &db_pool,
+        tasks_schema_version,
+        DROP_MOVED_SIGN_IN_DATA_VERSION,
+    )
+    .await;
 
     sqlx::raw_sql(DEFAULT_CATEGORY_BACKFILL_SQL)
         .execute(&db_pool)
@@ -314,20 +302,9 @@ async fn gives_every_existing_account_the_four_default_categories_once(db_pool: 
 
 #[sqlx::test(migrations = false)]
 async fn dropping_the_group_category_keeps_every_group_and_task(db_pool: PgPool) {
-    let migrator = Migrator::new(std::path::Path::new("./migrations"))
-        .await
-        .expect("migrations should load");
     let drop_category_version = 20261029090000;
-    for migration in migrator
-        .iter()
-        .filter(|migration| migration.version < drop_category_version)
-    {
-        sqlx::raw_sql(migration.sql.clone())
-            .execute(&db_pool)
-            .await
-            .expect("earlier migration should apply");
-    }
-    let user_id = seed_user(&db_pool, "existing@example.com").await;
+    migrate_between(&db_pool, 0, drop_category_version).await;
+    let user_id = seed_user_with_password(&db_pool, "existing@example.com").await;
     let category_id = seed_category(&db_pool, user_id, "Health").await;
     let task_group_id: Uuid = sqlx::query_scalar(
         "INSERT INTO task_groups (id, user_id, name, category_id) VALUES (gen_random_uuid(), $1, 'Gym', $2)
@@ -340,15 +317,12 @@ async fn dropping_the_group_category_keeps_every_group_and_task(db_pool: PgPool)
     .expect("a categorized group should insert");
     seed_task(&db_pool, user_id, task_group_id, None, 0).await;
 
-    for migration in migrator
-        .iter()
-        .filter(|migration| migration.version >= drop_category_version)
-    {
-        sqlx::raw_sql(migration.sql.clone())
-            .execute(&db_pool)
-            .await
-            .expect("the drop migration should apply");
-    }
+    migrate_between(
+        &db_pool,
+        drop_category_version,
+        DROP_MOVED_SIGN_IN_DATA_VERSION,
+    )
+    .await;
 
     let remaining_category_columns: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM information_schema.columns

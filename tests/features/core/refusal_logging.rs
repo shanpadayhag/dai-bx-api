@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::boards::create::{board_id, create_board};
 use crate::support::{
     build_test_app, capture_logs, get, get_with_cookies, patch_json_with_cookies, send,
-    sign_up_with_authenticator,
+    sign_in_new_person,
 };
 
 async fn read_security_ref(db_pool: &PgPool, email: &str) -> Uuid {
@@ -20,8 +20,8 @@ async fn read_security_ref(db_pool: &PgPool, email: &str) -> Uuid {
 
 #[sqlx::test]
 async fn another_accounts_record_logs_the_route_and_account_without_the_id(db_pool: PgPool) {
-    let board_owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let board_owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let created_board = create_board(&db_pool, &board_owner, "Private").await;
     let owned_board_id = board_id(&created_board);
     let other_security_ref = read_security_ref(&db_pool, &other_person.email).await;
@@ -84,7 +84,7 @@ async fn an_unknown_path_is_logged_without_the_path(db_pool: PgPool) {
 #[sqlx::test]
 async fn a_cross_site_request_is_logged(db_pool: PgPool) {
     let (captured_logs, _subscriber_guard) = capture_logs();
-    let request = Request::post("/auth/sign-in")
+    let request = Request::post("/auth/sign-out")
         .header(header::CONTENT_TYPE, "application/json")
         .header("sec-fetch-site", "cross-site")
         .body(Body::from("{}"))
@@ -94,13 +94,13 @@ async fn a_cross_site_request_is_logged(db_pool: PgPool) {
 
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     let refusal_lines = captured_logs.refusal_lines();
-    assert_eq!(refusal_lines[0]["route"], "/auth/sign-in");
+    assert_eq!(refusal_lines[0]["route"], "/auth/sign-out");
     assert_eq!(refusal_lines[0]["status"], 403);
 }
 
 #[sqlx::test]
 async fn an_allowed_request_logs_no_refusal(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (captured_logs, _subscriber_guard) = capture_logs();
 
     let response = get_with_cookies(

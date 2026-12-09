@@ -3,7 +3,7 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use crate::activity::feed::{entry_kinds, list_entries};
-use crate::support::{build_test_app, post_json_with_cookies, sign_up_with_authenticator};
+use crate::support::{build_test_app, post_json_with_cookies, sign_in_new_person};
 use crate::tasks::completion::set_task_done;
 use crate::tasks::create::{add_task, task_id_named};
 use crate::tasks::import::import_group;
@@ -11,7 +11,7 @@ use crate::tracking::start::add_top_level_task;
 
 #[sqlx::test]
 async fn ticking_a_task_adds_a_task_completed_entry(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
 
     set_task_done(&db_pool, &signed_in_person, &task_id, true).await;
@@ -28,7 +28,7 @@ async fn ticking_a_task_adds_a_task_completed_entry(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn ticking_and_reopening_a_subtask_marks_both_entries_as_a_subtask(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, task_group_id) = add_top_level_task(&db_pool, &signed_in_person, "Release").await;
     let group_tasks = add_task(
         &db_pool,
@@ -56,7 +56,7 @@ async fn ticking_and_reopening_a_subtask_marks_both_entries_as_a_subtask(db_pool
 
 #[sqlx::test]
 async fn ticking_an_unknown_task_adds_no_entry(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let response = post_json_with_cookies(
         build_test_app(db_pool.clone()),
@@ -72,7 +72,7 @@ async fn ticking_an_unknown_task_adds_no_entry(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn importing_a_group_adds_no_entry(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let response = import_group(
         &db_pool,

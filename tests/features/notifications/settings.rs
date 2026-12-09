@@ -4,12 +4,12 @@ use sqlx::PgPool;
 
 use crate::support::{
     build_test_app, get, get_with_cookies, patch_json_with_cookies, response_json,
-    sign_up_with_authenticator, test_app_config,
+    sign_in_new_person, test_app_config,
 };
 
 #[sqlx::test]
 async fn a_new_account_has_every_switch_on_and_the_public_key(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let response = get_with_cookies(
         build_test_app(db_pool.clone()),
@@ -34,7 +34,7 @@ async fn a_new_account_has_every_switch_on_and_the_public_key(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn each_switch_updates_on_its_own(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     for field_name in [
         "checkIns",
@@ -57,7 +57,7 @@ async fn each_switch_updates_on_its_own(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn an_unknown_or_wrongly_typed_field_returns_422(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     for request_body in [json!({ "dueDates": true }), json!({ "checkIns": "no" })] {
         let response = patch_json_with_cookies(

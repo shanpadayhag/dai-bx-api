@@ -6,7 +6,6 @@ use daibx_api::core::config::app_config::AppConfig;
 use daibx_api::core::database::database_connect_options;
 use daibx_api::core::http_client::build_http_client;
 use daibx_api::core::logging::init_logging;
-use daibx_api::core::mail_transport::build_mail_transport;
 use daibx_api::core::state::AppState;
 use daibx_api::features::accounts_client::entities::accounts_key_cache::AccountsKeyCache;
 use sqlx::postgres::PgPoolOptions;
@@ -27,12 +26,10 @@ async fn main() -> Result<(), lambda_http::Error> {
         .await
         .expect("the database must be reachable at startup");
 
-    let mail_transport = build_mail_transport(&app_config.smtp_settings);
     let app_state = AppState {
         db_pool,
         app_config: Arc::new(app_config),
         http_client: build_http_client(),
-        mail_transport,
         accounts_key_cache: AccountsKeyCache::default(),
     };
     lambda_http::run(app(app_state)).await

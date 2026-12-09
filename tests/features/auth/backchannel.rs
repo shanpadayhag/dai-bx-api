@@ -13,7 +13,7 @@ use crate::accounts_support::{
 };
 use crate::support::{build_test_app_with, capture_logs, get_with_cookies, send};
 
-async fn post_logout_token(
+pub async fn post_logout_token(
     db_pool: &PgPool,
     fake_accounts: &FakeAccounts,
     logout_token: &str,

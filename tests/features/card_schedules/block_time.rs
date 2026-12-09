@@ -8,7 +8,7 @@ use crate::card_schedules::create::{
 };
 use crate::card_schedules::reads::calendar_week;
 use crate::card_schedules::update::patch_schedule;
-use crate::support::{SignedInPerson, response_json, sign_up_with_authenticator};
+use crate::support::{SignedInPerson, response_json, sign_in_new_person};
 
 async fn block_times(
     db_pool: &PgPool,
@@ -34,7 +34,7 @@ fn block_times_of(start: &str, end: &str) -> Vec<(String, String)> {
 
 #[sqlx::test]
 async fn a_repeating_block_starts_at_its_own_time_and_moves_when_it_changes(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let weekly_schedule = create_schedule(
         &db_pool,
@@ -78,7 +78,7 @@ async fn a_repeating_block_starts_at_its_own_time_and_moves_when_it_changes(db_p
 
 #[sqlx::test]
 async fn a_once_block_sits_at_its_date_and_own_time(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
 
     let once_schedule = create_schedule(
@@ -101,7 +101,7 @@ async fn a_once_block_sits_at_its_date_and_own_time(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn a_block_without_a_time_starts_at_the_run(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
 
     let once_schedule = create_schedule(
@@ -124,7 +124,7 @@ async fn a_block_without_a_time_starts_at_the_run(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_bad_block_time(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
 
     for refused_block in [

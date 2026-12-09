@@ -137,28 +137,27 @@ aws scheduler update-schedule --name daibx-scheduler-<env> --state DISABLED \
   --target '{"Arn":"arn:aws:lambda:ap-southeast-1:566252491895:function:daibx-scheduler-<env>","RoleArn":"arn:aws:iam::566252491895:role/daibx-scheduler-<env>-invoke"}'
 ```
 
-## 8. Give it the mail settings
+## 8. Remove the mail settings
 
-The scheduler sends sign-in alerts, so it needs `SMTP_*`, `MAIL_FROM` and `APP_ORIGIN`. Add them before deploying a version that sends alerts. Without them, card schedules keep running, alerts wait in the queue, and each cold start logs `sign-in alerts are off until the mail settings are set`.
+Sign-in alerts moved to Accounts in v1.11.0, so neither Lambda sends mail. Once v1.11.0 is deployed, remove `SMTP_*` and `MAIL_FROM` from both functions, and `APP_ORIGIN` from the scheduler. Each copy of a mail password is one more place it can leak from.
 
-This copies the values from `daibx-api-<env>` and keeps the scheduler's other settings. The files hold secrets, so they are readable only by you and deleted straight after.
+The files hold secrets, so they are readable only by you and deleted straight after.
 
 ```sh
 umask 077
-aws lambda get-function-configuration --function-name daibx-api-<env> \
-  --query 'Environment.Variables' > api-env.json
-aws lambda get-function-configuration --function-name daibx-scheduler-<env> \
-  --query 'Environment.Variables' > scheduler-env.json
-jq -s '{Variables: (.[1] + (.[0] | with_entries(select(.key | test("^(SMTP_.*|MAIL_FROM|APP_ORIGIN)$")))))}' \
-  api-env.json scheduler-env.json > scheduler-env-next.json
-aws lambda update-function-configuration --function-name daibx-scheduler-<env> \
-  --environment file://scheduler-env-next.json --query 'LastUpdateStatus'
-rm api-env.json scheduler-env.json scheduler-env-next.json
-aws lambda wait function-updated-v2 --function-name daibx-scheduler-<env>
-aws lambda get-function-configuration --function-name daibx-scheduler-<env> --query 'Timeout'
+for function_name in daibx-api-<env> daibx-scheduler-<env>; do
+  aws lambda get-function-configuration --function-name "${function_name}" \
+    --query 'Environment.Variables' > function-env.json
+  pattern='^(SMTP_.*|MAIL_FROM)$'
+  [ "${function_name}" = daibx-scheduler-<env> ] && pattern='^(SMTP_.*|MAIL_FROM|APP_ORIGIN)$'
+  jq --arg pattern "${pattern}" '{Variables: with_entries(select(.key | test($pattern) | not))}' \
+    function-env.json > function-env-next.json
+  aws lambda update-function-configuration --function-name "${function_name}" \
+    --environment file://function-env-next.json --query 'LastUpdateStatus'
+  rm function-env.json function-env-next.json
+  aws lambda wait function-updated-v2 --function-name "${function_name}"
+done
 ```
-
-The timeout must be at least 60. Alerts run last in each call and start no new send after 20 seconds.
 
 ## 9. Give it the web push key
 

@@ -4,8 +4,7 @@ use sqlx::PgPool;
 
 use crate::calendar_events::create::{create_planned_event, event_id};
 use crate::support::{
-    SignedInPerson, build_test_app, post_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    SignedInPerson, build_test_app, post_json_with_cookies, response_json, sign_in_new_person,
 };
 use crate::tracking::running::list_running;
 use crate::tracking::start::{add_top_level_task, start_task};
@@ -26,7 +25,7 @@ async fn post_check_in(
 
 #[sqlx::test]
 async fn a_check_in_records_when_it_was_answered(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
     let running_item = start_task(&db_pool, &signed_in_person, &task_id).await;
 
@@ -47,7 +46,7 @@ async fn a_check_in_records_when_it_was_answered(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_check_in_on_an_event_that_is_not_running(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let gym_event = create_planned_event(
         &db_pool,
         &signed_in_person,
@@ -64,8 +63,8 @@ async fn refuses_a_check_in_on_an_event_that_is_not_running(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_another_person_s_running_event(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let (task_id, _) = add_top_level_task(&db_pool, &owner, "Write the changelog").await;
     let running_item = start_task(&db_pool, &owner, &task_id).await;
 

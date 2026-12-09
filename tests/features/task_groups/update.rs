@@ -2,14 +2,12 @@ use axum::http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
 
-use crate::support::{
-    build_test_app, patch_json_with_cookies, response_json, sign_up_with_authenticator,
-};
+use crate::support::{build_test_app, patch_json_with_cookies, response_json, sign_in_new_person};
 use crate::task_groups::create::create_group;
 
 #[sqlx::test]
 async fn renames_a_group(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let today_group = create_group(&db_pool, &signed_in_person, json!({ "name": "Today" })).await;
 
     let response = patch_json_with_cookies(
@@ -32,7 +30,7 @@ async fn renames_a_group(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_bad_name(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let today_group = create_group(&db_pool, &signed_in_person, json!({ "name": "Today" })).await;
 
     let response = patch_json_with_cookies(
@@ -51,8 +49,8 @@ async fn refuses_a_bad_name(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_or_a_malformed_group(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let owner_group = create_group(&db_pool, &owner, json!({ "name": "Mine" })).await;
 
     for group_path in [
@@ -76,7 +74,7 @@ async fn answers_not_found_for_someone_else_s_or_a_malformed_group(db_pool: PgPo
 
 #[sqlx::test]
 async fn updating_a_group_needs_a_session(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let today_group = create_group(&db_pool, &signed_in_person, json!({ "name": "Today" })).await;
 
     let response = patch_json_with_cookies(

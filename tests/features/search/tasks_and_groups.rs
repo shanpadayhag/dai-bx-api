@@ -2,7 +2,7 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use crate::search::{listed_values, search_for};
-use crate::support::sign_up_with_authenticator;
+use crate::support::sign_in_new_person;
 use crate::task_groups::create::create_group;
 use crate::tasks::completion::set_task_done;
 use crate::tasks::create::{add_task, task_id_named};
@@ -28,7 +28,7 @@ async fn group_with_tasks(
 
 #[sqlx::test]
 async fn finds_tasks_by_the_start_of_every_word_in_any_order_and_case(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     group_with_tasks(
         &db_pool,
         &signed_in_person,
@@ -49,7 +49,7 @@ async fn finds_tasks_by_the_start_of_every_word_in_any_order_and_case(db_pool: P
 
 #[sqlx::test]
 async fn lists_open_tasks_before_done_ones(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (_, group_tasks) = group_with_tasks(
         &db_pool,
         &signed_in_person,
@@ -77,7 +77,7 @@ async fn lists_open_tasks_before_done_ones(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn names_every_parent_of_a_subtask_outermost_first(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_group_id, mut group_tasks) =
         group_with_tasks(&db_pool, &signed_in_person, "Weekly", &["Groceries"]).await;
     for (parent_name, child_name) in [
@@ -107,7 +107,7 @@ async fn names_every_parent_of_a_subtask_outermost_first(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn marks_a_running_task(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (_, group_tasks) =
         group_with_tasks(&db_pool, &signed_in_person, "Work", &["Write the plan"]).await;
     start_task(
@@ -124,7 +124,7 @@ async fn marks_a_running_task(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn says_when_more_tasks_matched_than_the_limit(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     group_with_tasks(
         &db_pool,
         &signed_in_person,
@@ -141,7 +141,7 @@ async fn says_when_more_tasks_matched_than_the_limit(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn finds_groups_with_their_open_task_count(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (_, group_tasks) = group_with_tasks(
         &db_pool,
         &signed_in_person,
@@ -169,8 +169,8 @@ async fn finds_groups_with_their_open_task_count(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn never_finds_another_persons_tasks_or_groups(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     group_with_tasks(&db_pool, &other_person, "Planning", &["Plan the trip"]).await;
 
     let search_results = search_for(&db_pool, &signed_in_person, "q=plan").await;

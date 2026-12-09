@@ -4,13 +4,12 @@ use sqlx::PgPool;
 
 use crate::boards::create::{board_id, create_board};
 use crate::support::{
-    build_test_app, delete_with_cookies, get_with_cookies, response_json,
-    sign_up_with_authenticator,
+    build_test_app, delete_with_cookies, get_with_cookies, response_json, sign_in_new_person,
 };
 
 #[sqlx::test]
 async fn deletes_a_board_and_everything_inside_it(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let personal_board = create_board(&db_pool, &signed_in_person, "Personal").await;
     let studies_board = create_board(&db_pool, &signed_in_person, "Studies").await;
     let personal_board_path = format!("/boards/{}", board_id(&personal_board));
@@ -51,8 +50,8 @@ async fn deletes_a_board_and_everything_inside_it(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_a_deleted_or_a_malformed_board(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let owner_board = create_board(&db_pool, &owner, "Mine").await;
     let owner_board_path = format!("/boards/{}", board_id(&owner_board));
 
@@ -88,7 +87,7 @@ async fn answers_not_found_for_someone_else_s_a_deleted_or_a_malformed_board(db_
 
 #[sqlx::test]
 async fn deleting_a_board_needs_a_session(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let personal_board = create_board(&db_pool, &signed_in_person, "Personal").await;
 
     let response = delete_with_cookies(

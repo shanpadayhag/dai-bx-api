@@ -8,7 +8,7 @@ use crate::cards::create::{board_with_cards, card_id};
 use crate::search::{listed_values, search_for};
 use crate::support::{
     SignedInPerson, build_test_app, delete_with_cookies, patch_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    sign_in_new_person,
 };
 use crate::tasks::completion::set_task_done;
 use crate::tracking::start::{add_top_level_task, start_task};
@@ -54,7 +54,7 @@ fn daily_from(start: &str, end: &str, title: &str, ends: serde_json::Value) -> s
 
 #[sqlx::test]
 async fn finds_cards_by_title_or_notes_with_a_snippet_only_for_a_notes_match(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(
         &db_pool,
         &signed_in_person,
@@ -88,7 +88,7 @@ async fn finds_cards_by_title_or_notes_with_a_snippet_only_for_a_notes_match(db_
 
 #[sqlx::test]
 async fn lists_archived_cards_after_live_ones_with_their_old_column(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(
         &db_pool,
         &signed_in_person,
@@ -116,7 +116,7 @@ async fn lists_archived_cards_after_live_ones_with_their_old_column(db_pool: PgP
 
 #[sqlx::test]
 async fn lists_upcoming_planned_events_before_past_ones_and_never_tracked_ones(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     create_planned_event(
         &db_pool,
         &signed_in_person,
@@ -161,7 +161,7 @@ async fn lists_upcoming_planned_events_before_past_ones_and_never_tracked_ones(d
 async fn shows_a_repeating_event_once_at_its_next_occurrence_skipping_deleted_ones(
     db_pool: PgPool,
 ) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let series_id = create_series(
         &db_pool,
         &signed_in_person,
@@ -197,7 +197,7 @@ async fn shows_a_repeating_event_once_at_its_next_occurrence_skipping_deleted_on
 
 #[sqlx::test]
 async fn shows_an_ended_repeating_event_at_its_last_occurrence(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     create_series(
         &db_pool,
         &signed_in_person,
@@ -220,7 +220,7 @@ async fn shows_an_ended_repeating_event_at_its_last_occurrence(db_pool: PgPool) 
 
 #[sqlx::test]
 async fn gives_a_planned_block_its_linked_task_until_the_task_is_done(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (linked_task_id, _) =
         add_top_level_task(&db_pool, &signed_in_person, "Write the report").await;
     let response = post_event(
@@ -253,8 +253,8 @@ async fn gives_a_planned_block_its_linked_task_until_the_task_is_done(db_pool: P
 
 #[sqlx::test]
 async fn never_finds_another_persons_cards_or_events(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     board_with_cards(&db_pool, &other_person, &[("To do", &["Plan the trip"])]).await;
     create_planned_event(
         &db_pool,

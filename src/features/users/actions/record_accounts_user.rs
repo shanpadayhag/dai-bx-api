@@ -1,7 +1,7 @@
 use sqlx::PgExecutor;
 
 use crate::features::users::data_sources::postgres::user_source::PostgresUserSource;
-use crate::features::users::entities::user::{AccountsUser, User};
+use crate::features::users::entities::user::{AccountsUser, RecordedUser};
 use crate::features::users::error::UserError;
 
 #[derive(Default)]
@@ -20,7 +20,7 @@ impl RecordAccountsUser {
         &self,
         executor: impl PgExecutor<'_>,
         accounts_user: &AccountsUser<'_>,
-    ) -> Result<User, UserError> {
+    ) -> Result<RecordedUser, UserError> {
         Ok(self
             .postgres_user_source
             .upsert_from_accounts(executor, accounts_user)
@@ -64,7 +64,8 @@ mod tests {
             .expect("refreshing should succeed");
 
         assert_eq!(created_user.id, accounts_id);
-        assert_eq!(created_user.password_hash, None);
+        assert!(created_user.is_new);
+        assert!(!refreshed_user.is_new);
         assert_eq!(refreshed_user.security_ref, created_user.security_ref);
         assert_eq!(refreshed_user.name, "Ada Lovelace");
         assert_eq!(refreshed_user.email, "ada.lovelace@example.com");

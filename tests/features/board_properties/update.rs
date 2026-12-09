@@ -6,13 +6,11 @@ use crate::board_properties::create::{
     assert_error, board_with_size_and_link, option_id, option_names, property, property_id,
     property_names,
 };
-use crate::support::{
-    build_test_app, patch_json_with_cookies, response_json, sign_up_with_authenticator,
-};
+use crate::support::{build_test_app, patch_json_with_cookies, response_json, sign_in_new_person};
 
 #[sqlx::test]
 async fn renames_a_property_keeping_its_kind_and_options(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_size_and_link(&db_pool, &signed_in_person).await;
 
     let response = patch_json_with_cookies(
@@ -35,7 +33,7 @@ async fn renames_a_property_keeping_its_kind_and_options(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_kind_in_a_property_patch(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_size_and_link(&db_pool, &signed_in_person).await;
 
     let response = patch_json_with_cookies(
@@ -56,7 +54,7 @@ async fn refuses_a_kind_in_a_property_patch(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_conflict_for_another_property_s_name_but_allows_a_case_change(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_size_and_link(&db_pool, &signed_in_person).await;
     let size_path = format!("/properties/{}", property_id(&board, "Size"));
 
@@ -90,7 +88,7 @@ async fn answers_conflict_for_another_property_s_name_but_allows_a_case_change(d
 
 #[sqlx::test]
 async fn renames_recolors_and_clears_an_option_s_color(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_size_and_link(&db_pool, &signed_in_person).await;
 
     let renamed = patch_json_with_cookies(
@@ -130,7 +128,7 @@ async fn renames_recolors_and_clears_an_option_s_color(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_bad_option_change(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_size_and_link(&db_pool, &signed_in_person).await;
     let small_path = format!("/options/{}", option_id(&board, "Size", "Small"));
 
@@ -164,8 +162,8 @@ async fn refuses_a_bad_option_change(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_property_or_option(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let board = board_with_size_and_link(&db_pool, &owner).await;
 
     let foreign_property_patch = patch_json_with_cookies(

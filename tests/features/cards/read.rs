@@ -3,13 +3,11 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use crate::cards::create::{NEW_CARD_NOTES, board_with_cards, card, card_id};
-use crate::support::{
-    build_test_app, get, get_with_cookies, response_json, sign_up_with_authenticator,
-};
+use crate::support::{build_test_app, get, get_with_cookies, response_json, sign_in_new_person};
 
 #[sqlx::test]
 async fn reads_a_card_with_its_notes_and_linked_tasks(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(&db_pool, &signed_in_person, &[("Backlog", &["Plan"])]).await;
 
     let response = get_with_cookies(
@@ -36,8 +34,8 @@ async fn reads_a_card_with_its_notes_and_linked_tasks(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_card_or_a_malformed_id(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(&db_pool, &owner, &[("Backlog", &["Plan"])]).await;
 
     for (card_path, cookie_header) in [
@@ -56,7 +54,7 @@ async fn answers_not_found_for_someone_else_s_card_or_a_malformed_id(db_pool: Pg
 
 #[sqlx::test]
 async fn reading_a_card_needs_a_session(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(&db_pool, &signed_in_person, &[("Backlog", &["Plan"])]).await;
 
     let response = get(

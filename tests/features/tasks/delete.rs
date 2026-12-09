@@ -1,14 +1,12 @@
 use axum::http::StatusCode;
 use sqlx::PgPool;
 
-use crate::support::{
-    build_test_app, delete_with_cookies, response_json, sign_up_with_authenticator,
-};
+use crate::support::{build_test_app, delete_with_cookies, response_json, sign_in_new_person};
 use crate::tasks::create::{add_task, create_group_id, find_task_named, task_id_named};
 
 #[sqlx::test]
 async fn deletes_a_task_with_its_subtree_and_closes_the_gap_in_positions(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
     for task_name in ["First", "Doomed", "Third", "Fourth"] {
         add_task(&db_pool, &signed_in_person, &task_group_id, task_name, None).await;
@@ -68,8 +66,8 @@ async fn deletes_a_task_with_its_subtree_and_closes_the_gap_in_positions(db_pool
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_or_a_deleted_task(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let owner_group_id = create_group_id(&db_pool, &owner).await;
     let owner_tasks = add_task(&db_pool, &owner, &owner_group_id, "Mine", None).await;
     let owner_task_path = format!("/tasks/{}", task_id_named(&owner_tasks, "Mine"));
@@ -99,7 +97,7 @@ async fn answers_not_found_for_someone_else_s_or_a_deleted_task(db_pool: PgPool)
 
 #[sqlx::test]
 async fn deleting_a_task_needs_a_session(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
     let group_tasks = add_task(&db_pool, &signed_in_person, &task_group_id, "Task", None).await;
 

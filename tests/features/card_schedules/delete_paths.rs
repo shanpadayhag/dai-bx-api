@@ -16,7 +16,7 @@ use crate::card_schedules::reads::calendar_week;
 use crate::card_schedules::update::patch_schedule;
 use crate::support::{
     SignedInPerson, build_test_app, delete_with_cookies, production_sized_pool, response_json,
-    sign_up_with_authenticator,
+    sign_in_new_person,
 };
 
 fn with_block(schedule_body: serde_json::Value) -> serde_json::Value {
@@ -51,7 +51,7 @@ fn event_titles_and_starts(week: &serde_json::Value) -> Vec<(String, i64)> {
 
 #[sqlx::test]
 async fn pauses_and_flags_schedules_into_a_deleted_list_until_another_is_picked(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let board_with_someday = add_list(
         &db_pool,
@@ -197,7 +197,7 @@ async fn assert_only_past_blocks_remain(db_pool: &PgPool, signed_in_person: &Sig
 
 #[sqlx::test]
 async fn keeps_past_blocks_of_a_deleted_card(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = card_with_past_and_future_blocks(&db_pool, &signed_in_person).await;
     assert_eq!(
         event_titles_and_starts(&calendar_week(&db_pool, &signed_in_person, "2030-02-25").await)
@@ -217,7 +217,7 @@ async fn keeps_past_blocks_of_a_deleted_card(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn keeps_past_blocks_of_the_cards_in_a_deleted_list(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = card_with_past_and_future_blocks(&db_pool, &signed_in_person).await;
 
     delete_path(
@@ -232,7 +232,7 @@ async fn keeps_past_blocks_of_the_cards_in_a_deleted_list(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn keeps_past_blocks_of_the_cards_on_a_deleted_board(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = card_with_past_and_future_blocks(&db_pool, &signed_in_person).await;
 
     delete_path(

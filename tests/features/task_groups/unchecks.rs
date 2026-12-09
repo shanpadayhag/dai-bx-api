@@ -9,7 +9,7 @@ use crate::cards::history::{move_shapes, read_history};
 use crate::cards::triggers::{import_linked_tasks, release_board, save_triggers};
 use crate::support::{
     SignedInPerson, build_test_app, get_with_cookies, patch_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    sign_in_new_person,
 };
 use crate::task_groups::create::create_group;
 use crate::tasks::completion::set_task_done;
@@ -117,7 +117,7 @@ async fn read_done_everywhere(
 
 #[sqlx::test]
 async fn a_tick_from_before_the_uncheck_reads_open_on_every_screen(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let release_board = release_board(&db_pool, &signed_in_person).await;
     let group_tasks = import_linked_tasks(
         &db_pool,
@@ -162,7 +162,7 @@ async fn a_tick_from_before_the_uncheck_reads_open_on_every_screen(db_pool: PgPo
 
 #[sqlx::test]
 async fn ticking_a_stale_last_linked_task_refreshes_it_and_finishes_the_card(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let release_board = release_board(&db_pool, &signed_in_person).await;
     save_triggers(
         &db_pool,
@@ -213,7 +213,7 @@ async fn ticking_a_stale_last_linked_task_refreshes_it_and_finishes_the_card(db_
 
 #[sqlx::test]
 async fn ticking_a_parent_refreshes_its_stale_subtasks(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let daily_group = create_group(
         &db_pool,
         &signed_in_person,

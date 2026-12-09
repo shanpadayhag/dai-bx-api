@@ -6,18 +6,6 @@ pub struct StatusResponse {
 }
 
 impl StatusResponse {
-    pub fn verification_email_sent() -> Self {
-        Self {
-            status: "verification_email_sent",
-        }
-    }
-
-    pub fn reset_email_sent() -> Self {
-        Self {
-            status: "reset_email_sent",
-        }
-    }
-
     pub fn refreshed() -> Self {
         Self {
             status: "refreshed",

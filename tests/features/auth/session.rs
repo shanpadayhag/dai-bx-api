@@ -3,8 +3,7 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use crate::support::{
-    SignedInPerson, build_test_app, get, get_with_cookies, response_json,
-    sign_up_with_authenticator,
+    SignedInPerson, build_test_app, get, get_with_cookies, response_json, sign_in_new_person,
 };
 
 async fn session_status(db_pool: &PgPool, signed_in_person: &SignedInPerson) -> StatusCode {
@@ -26,7 +25,7 @@ async fn age_sessions(db_pool: &PgPool, update_statement: &'static str) {
 
 #[sqlx::test]
 async fn get_session_returns_200_with_the_signed_in_person(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let response = get_with_cookies(
         build_test_app(db_pool),
@@ -40,7 +39,7 @@ async fn get_session_returns_200_with_the_signed_in_person(db_pool: PgPool) {
         response_json(response).await,
         json!({
             "user": {
-                "name": "Shan Padayhag",
+                "name": signed_in_person.accounts_person.name,
                 "email": signed_in_person.email,
                 "accentColor": "blue",
                 "theme": "system",
@@ -68,7 +67,7 @@ async fn get_session_returns_401_without_a_session(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn get_session_returns_401_for_a_session_idle_over_7_days(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     age_sessions(
         &db_pool,
         "UPDATE sessions SET last_seen_at = now() - interval '7 days 1 minute'",
@@ -83,7 +82,7 @@ async fn get_session_returns_401_for_a_session_idle_over_7_days(db_pool: PgPool)
 
 #[sqlx::test]
 async fn get_session_returns_401_for_a_session_older_than_30_days(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     age_sessions(
         &db_pool,
         "UPDATE sessions SET created_at = now() - interval '30 days 1 minute'",
@@ -98,9 +97,9 @@ async fn get_session_returns_401_for_a_session_older_than_30_days(db_pool: PgPoo
 
 #[sqlx::test]
 async fn get_session_returns_401_for_a_revoked_session_or_an_expired_access_token(db_pool: PgPool) {
-    let revoked_person = sign_up_with_authenticator(&db_pool).await;
+    let revoked_person = sign_in_new_person(&db_pool).await;
     age_sessions(&db_pool, "UPDATE sessions SET revoked_at = now()").await;
-    let expired_person = sign_up_with_authenticator(&db_pool).await;
+    let expired_person = sign_in_new_person(&db_pool).await;
     age_sessions(
         &db_pool,
         "UPDATE session_tokens SET expires_at = now() - interval '1 second' WHERE kind = 'access'",
@@ -119,7 +118,7 @@ async fn get_session_returns_401_for_a_revoked_session_or_an_expired_access_toke
 
 #[sqlx::test]
 async fn get_session_does_not_accept_the_refresh_token_as_an_access_token(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let refresh_value = signed_in_person
         .session_cookies
         .split("; ")

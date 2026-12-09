@@ -10,7 +10,7 @@ use crate::card_schedules::reads::read_board;
 use crate::cards::create::{add_card, card_titles_by_list};
 use crate::support::{
     SignedInPerson, build_test_app, delete_with_cookies, get, get_with_cookies,
-    post_json_with_cookies, response_json, sign_up_with_authenticator,
+    post_json_with_cookies, response_json, sign_in_new_person,
 };
 
 async fn post_run_now(
@@ -77,7 +77,7 @@ pub fn run_shapes(
 
 #[sqlx::test]
 async fn runs_now_by_moving_the_card_to_the_top_of_the_target_list(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     for card_title in ["Plan", "Ship"] {
         add_card(
@@ -124,7 +124,7 @@ async fn runs_now_by_moving_the_card_to_the_top_of_the_target_list(db_pool: PgPo
 
 #[sqlx::test]
 async fn records_a_run_without_moving_a_card_already_in_the_target_list(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     add_card(
         &db_pool,
@@ -170,7 +170,7 @@ async fn records_a_run_without_moving_a_card_already_in_the_target_list(db_pool:
 
 #[sqlx::test]
 async fn refuses_to_run_a_schedule_whose_list_was_deleted(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let weekly_schedule = create_schedule(
         &db_pool,
@@ -204,7 +204,7 @@ async fn refuses_to_run_a_schedule_whose_list_was_deleted(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn pages_through_runs_newest_first(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let weekly_schedule = create_schedule(
         &db_pool,
@@ -237,8 +237,8 @@ async fn pages_through_runs_newest_first(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_bad_page_and_hides_someone_else_s_runs(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let weekly_schedule = create_schedule(
         &db_pool,

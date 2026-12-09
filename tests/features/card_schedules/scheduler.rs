@@ -15,8 +15,7 @@ use crate::card_schedules::reads::read_board;
 use crate::card_schedules::runs::{list_runs, run_shapes};
 use crate::cards::create::card_titles_by_list;
 use crate::support::{
-    SignedInPerson, build_test_app, delete_with_cookies, production_sized_pool,
-    sign_up_with_authenticator,
+    SignedInPerson, build_test_app, delete_with_cookies, production_sized_pool, sign_in_new_person,
 };
 
 async fn call_scheduler(db_pool: &PgPool, now_text: &str) -> DueRunTally {
@@ -45,7 +44,7 @@ async fn next_run_millis(
 
 #[sqlx::test]
 async fn runs_a_due_schedule_once_however_often_it_is_called(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let weekly_schedule = create_schedule(
         &db_pool,
@@ -87,7 +86,7 @@ async fn runs_a_due_schedule_once_however_often_it_is_called(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn catches_up_three_missed_weeks_with_one_late_run(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let weekly_schedule = create_schedule(
         &db_pool,
@@ -120,7 +119,7 @@ async fn catches_up_three_missed_weeks_with_one_late_run(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn ends_a_once_schedule_after_its_run(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let once_schedule = create_schedule(
         &db_pool,
@@ -147,7 +146,7 @@ async fn ends_a_once_schedule_after_its_run(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn skips_paused_and_flagged_schedules(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let board_id = scheduled_card.board["board"]["id"]
         .as_str()
@@ -204,7 +203,7 @@ async fn skips_paused_and_flagged_schedules(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn leaves_a_failed_run_due_for_the_next_call(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let weekly_schedule = create_schedule(
         &db_pool,

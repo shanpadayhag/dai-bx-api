@@ -30,6 +30,7 @@ pub struct FakeAccounts {
     signing_key: SigningKey,
 }
 
+#[derive(Clone)]
 pub struct AccountsPerson {
     pub user_id: Uuid,
     pub accounts_sid: Uuid,

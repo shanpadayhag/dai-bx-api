@@ -4,7 +4,7 @@ use sqlx::PgPool;
 
 use crate::support::{
     build_test_app, get, get_with_cookies, post_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    sign_in_elsewhere, sign_in_new_person,
 };
 
 fn names_and_colors(categories_json: &serde_json::Value) -> Vec<(String, String)> {
@@ -23,7 +23,7 @@ fn names_and_colors(categories_json: &serde_json::Value) -> Vec<(String, String)
 
 #[sqlx::test]
 async fn a_new_account_starts_with_the_four_default_categories(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let response = get_with_cookies(
         build_test_app(db_pool),
@@ -45,8 +45,34 @@ async fn a_new_account_starts_with_the_four_default_categories(db_pool: PgPool) 
 }
 
 #[sqlx::test]
+async fn signing_in_again_keeps_the_categories_without_adding_defaults(db_pool: PgPool) {
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    post_json_with_cookies(
+        build_test_app(db_pool.clone()),
+        "/categories",
+        json!({ "name": "Health", "color": "#8fae9a" }),
+        &signed_in_person.session_cookies,
+    )
+    .await;
+
+    let other_session_cookies = sign_in_elsewhere(&db_pool, &signed_in_person).await;
+    let response = get_with_cookies(
+        build_test_app(db_pool),
+        "/categories",
+        &other_session_cookies,
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response_json(response).await.as_array().map(Vec::len),
+        Some(5)
+    );
+}
+
+#[sqlx::test]
 async fn lists_categories_oldest_first_with_ids(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     post_json_with_cookies(
         build_test_app(db_pool.clone()),
         "/categories",
@@ -77,8 +103,8 @@ async fn lists_categories_oldest_first_with_ids(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn shows_nobody_else_s_categories(db_pool: PgPool) {
-    let first_person = sign_up_with_authenticator(&db_pool).await;
-    let second_person = sign_up_with_authenticator(&db_pool).await;
+    let first_person = sign_in_new_person(&db_pool).await;
+    let second_person = sign_in_new_person(&db_pool).await;
     post_json_with_cookies(
         build_test_app(db_pool.clone()),
         "/categories",

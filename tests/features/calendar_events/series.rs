@@ -5,7 +5,7 @@ use sqlx::PgPool;
 use crate::calendar_events::create::{create_planned_event, event_id, post_event};
 use crate::calendar_events::list::list_events;
 use crate::calendar_events::update::patch_event;
-use crate::support::{SignedInPerson, response_json, sign_up_with_authenticator};
+use crate::support::{SignedInPerson, response_json, sign_in_new_person};
 use crate::tracking::start::{add_top_level_task, start_task};
 
 fn weekly_on(weekdays: &[&str], ends: serde_json::Value) -> serde_json::Value {
@@ -31,7 +31,7 @@ fn starts(listed_events: &[serde_json::Value]) -> Vec<&str> {
 
 #[sqlx::test]
 async fn creates_a_weekly_series_that_shows_on_every_week_asked_for(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let weekly_on_monday = weekly_on(&["mon"], json!({ "never": true }));
 
     let first_occurrence = create_series(
@@ -93,7 +93,7 @@ async fn creates_a_weekly_series_that_shows_on_every_week_asked_for(db_pool: PgP
 
 #[sqlx::test]
 async fn stops_a_series_on_its_end_date_or_after_its_count(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     create_series(
         &db_pool,
         &signed_in_person,
@@ -146,7 +146,7 @@ async fn stops_a_series_on_its_end_date_or_after_its_count(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn keeps_a_series_wall_clock_time_in_its_own_zone_across_daylight_saving(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let first_occurrence = create_series(
         &db_pool,
         &signed_in_person,
@@ -176,7 +176,7 @@ async fn keeps_a_series_wall_clock_time_in_its_own_zone_across_daylight_saving(d
 
 #[sqlx::test]
 async fn starts_a_series_on_its_first_repeat_day(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let first_occurrence = create_series(
         &db_pool,
@@ -196,7 +196,7 @@ async fn starts_a_series_on_its_first_repeat_day(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_bad_repeat_or_one_that_never_happens(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     for (rule_description, refused_repeat) in [
         (
@@ -245,7 +245,7 @@ async fn refuses_a_bad_repeat_or_one_that_never_happens(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn turns_an_event_into_a_series_when_a_repeat_is_added(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let gym_event = create_planned_event(
         &db_pool,
         &signed_in_person,
@@ -298,8 +298,8 @@ async fn turns_an_event_into_a_series_when_a_repeat_is_added(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_when_adding_a_repeat_to_someone_else_s_event(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let their_event = create_planned_event(
         &db_pool,
         &other_person,
@@ -333,7 +333,7 @@ async fn answers_not_found_when_adding_a_repeat_to_someone_else_s_event(db_pool:
 
 #[sqlx::test]
 async fn refuses_a_repeat_or_a_zone_on_a_tracked_event(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
     let running_item = start_task(&db_pool, &signed_in_person, &task_id).await;
 

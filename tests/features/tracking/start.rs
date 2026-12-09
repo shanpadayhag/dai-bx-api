@@ -8,7 +8,7 @@ use crate::cards::create::{board_with_cards, card_id};
 use crate::categories::update::find_category_id;
 use crate::support::{
     SignedInPerson, build_test_app, patch_json_with_cookies, post_json, post_json_with_cookies,
-    response_json, sign_up_with_authenticator,
+    response_json, sign_in_new_person,
 };
 use crate::tasks::completion::set_task_done;
 use crate::tasks::create::{add_task, create_group_id, task_id_named};
@@ -69,7 +69,7 @@ pub async fn add_top_level_task(
 
 #[sqlx::test]
 async fn starting_a_task_opens_a_running_item_with_its_name_and_estimate(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, task_group_id) =
         add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
     let estimate_response = patch_json_with_cookies(
@@ -101,7 +101,7 @@ async fn starting_a_task_opens_a_running_item_with_its_name_and_estimate(db_pool
 
 #[sqlx::test]
 async fn a_start_takes_the_tracked_category_from_the_settings(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let studies_category_id = find_category_id(&db_pool, &signed_in_person, "Studies").await;
     let settings_response = patch_time_tracking(
         &db_pool,
@@ -132,7 +132,7 @@ async fn a_start_takes_the_tracked_category_from_the_settings(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn starting_a_card_opens_a_running_item_without_an_estimate(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(
         &db_pool,
         &signed_in_person,
@@ -155,7 +155,7 @@ async fn starting_a_card_opens_a_running_item_without_an_estimate(db_pool: PgPoo
 
 #[sqlx::test]
 async fn refuses_a_second_start_of_the_same_task_or_card(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
     let board = board_with_cards(
         &db_pool,
@@ -178,7 +178,7 @@ async fn refuses_a_second_start_of_the_same_task_or_card(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn only_one_of_two_racing_starts_of_a_task_wins(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
     let start_path = format!("/tasks/{task_id}/start");
 
@@ -197,7 +197,7 @@ async fn only_one_of_two_racing_starts_of_a_task_wins(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_to_start_a_subtask_or_a_done_task(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
     let group_tasks = add_task(&db_pool, &signed_in_person, &task_group_id, "Release", None).await;
     let release_task_id = task_id_named(&group_tasks, "Release");
@@ -227,8 +227,8 @@ async fn refuses_to_start_a_subtask_or_a_done_task(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_another_person_s_task_or_card(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let (task_id, _) = add_top_level_task(&db_pool, &owner, "Write the changelog").await;
     let board = board_with_cards(&db_pool, &owner, &[("Doing", &["Plan the release"])]).await;
     let release_card_id = card_id(&board, "Plan the release");
@@ -246,7 +246,7 @@ async fn answers_not_found_for_another_person_s_task_or_card(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_start_without_a_session(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
 
     let response = post_json(

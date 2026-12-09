@@ -1,2 +1,2 @@
-pub mod throttle_attempt;
+pub mod throttle_limit;
 pub mod write_session;

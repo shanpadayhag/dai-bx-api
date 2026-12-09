@@ -2,23 +2,15 @@ use std::env;
 
 use crate::core::config::accounts_settings::{AccountsSettings, AccountsSettingsError};
 use crate::core::config::origin_secret::{MIN_ORIGIN_SECRET_LENGTH, OriginSecret};
-use crate::core::config::smtp_settings::{SmtpSettings, SmtpSettingsError};
 use crate::core::config::vapid_settings::{VapidSettings, VapidSettingsError};
 use crate::core::security::totp_secret_cipher::{TotpKeyring, TotpKeyringError};
-
-pub const DEFAULT_HIBP_API_BASE_URL: &str = "https://api.pwnedpasswords.com";
-pub const DEFAULT_TERMS_VERSION: &str = "draft-2026-10";
 
 #[derive(Debug, Clone)]
 pub struct AppConfig {
     pub database_url: String,
     pub allowed_app_origins: Vec<AllowedOrigin>,
     pub totp_keyring: TotpKeyring,
-    pub hibp_api_base_url: String,
     pub app_origin: String,
-    pub smtp_settings: SmtpSettings,
-    pub open_signups: bool,
-    pub terms_version: String,
     pub origin_secret: OriginSecret,
     pub vapid_settings: VapidSettings,
     pub accounts_settings: AccountsSettings,
@@ -41,8 +33,6 @@ pub enum AppConfigError {
     #[error(transparent)]
     TotpKeyring(#[from] TotpKeyringError),
     #[error(transparent)]
-    Smtp(#[from] SmtpSettingsError),
-    #[error(transparent)]
     Vapid(#[from] VapidSettingsError),
     #[error(transparent)]
     Accounts(#[from] AccountsSettingsError),
@@ -57,20 +47,7 @@ impl AppConfig {
                 &read_required_variable("TOTP_KEYS")?,
                 &read_required_variable("TOTP_KEY_CURRENT")?,
             )?,
-            hibp_api_base_url: env::var("HIBP_API_BASE_URL")
-                .ok()
-                .filter(|base_url| !base_url.trim().is_empty())
-                .unwrap_or_else(|| String::from(DEFAULT_HIBP_API_BASE_URL)),
             app_origin: read_app_origin()?,
-            smtp_settings: SmtpSettings::from_variables(|variable_name| {
-                env::var(variable_name).ok()
-            })?,
-            open_signups: env::var("OPEN_SIGNUPS")
-                .is_ok_and(|open_signups| open_signups.trim() == "true"),
-            terms_version: env::var("TERMS_VERSION")
-                .ok()
-                .filter(|terms_version| !terms_version.trim().is_empty())
-                .unwrap_or_else(|| String::from(DEFAULT_TERMS_VERSION)),
             origin_secret: OriginSecret::new(
                 read_required_variable("ORIGIN_SECRET")?.trim().to_owned(),
             )

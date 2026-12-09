@@ -3,8 +3,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use crate::support::{
-    SignedInPerson, build_test_app, patch_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    SignedInPerson, build_test_app, patch_json_with_cookies, response_json, sign_in_new_person,
 };
 use crate::tasks::create::{add_task, create_group_id, find_task_named, task_id_named};
 use crate::tasks::moving::move_task;
@@ -34,7 +33,7 @@ fn all_planning_fields() -> Value {
 
 #[sqlx::test]
 async fn a_new_task_is_normal_with_no_due_date_or_window(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
 
     let group_tasks = add_task(&db_pool, &signed_in_person, &task_group_id, "Plan", None).await;
@@ -47,7 +46,7 @@ async fn a_new_task_is_normal_with_no_due_date_or_window(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn sets_changes_and_clears_each_planning_field(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
     let group_tasks = add_task(&db_pool, &signed_in_person, &task_group_id, "Plan", None).await;
     let task_id = task_id_named(&group_tasks, "Plan");
@@ -105,7 +104,7 @@ async fn sets_changes_and_clears_each_planning_field(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_bad_planning_fields(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
     let group_tasks = add_task(&db_pool, &signed_in_person, &task_group_id, "Plan", None).await;
     let task_id = task_id_named(&group_tasks, "Plan");
@@ -137,7 +136,7 @@ async fn refuses_bad_planning_fields(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_planning_fields_on_a_subtask(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
     let group_tasks = add_task(&db_pool, &signed_in_person, &task_group_id, "Plan", None).await;
     let parent_task_id = task_id_named(&group_tasks, "Plan");
@@ -168,7 +167,7 @@ async fn refuses_planning_fields_on_a_subtask(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn moving_a_task_under_another_clears_its_planning_fields(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
     add_task(&db_pool, &signed_in_person, &task_group_id, "Parent", None).await;
     let group_tasks = add_task(&db_pool, &signed_in_person, &task_group_id, "Plan", None).await;

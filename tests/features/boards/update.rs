@@ -3,13 +3,11 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use crate::boards::create::{board_id, create_board};
-use crate::support::{
-    build_test_app, patch_json_with_cookies, response_json, sign_up_with_authenticator,
-};
+use crate::support::{build_test_app, patch_json_with_cookies, response_json, sign_in_new_person};
 
 #[sqlx::test]
 async fn renames_a_board_and_returns_it_whole(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let created_board = create_board(&db_pool, &signed_in_person, "Personal").await;
 
     let response = patch_json_with_cookies(
@@ -34,7 +32,7 @@ async fn renames_a_board_and_returns_it_whole(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_new_name_that_is_empty_or_too_long(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let created_board = create_board(&db_pool, &signed_in_person, "Personal").await;
 
     for rejected_name in ["", &"a".repeat(101)] {
@@ -56,8 +54,8 @@ async fn refuses_a_new_name_that_is_empty_or_too_long(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_board_or_a_malformed_id(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let owner_board = create_board(&db_pool, &owner, "Mine").await;
 
     for (board_path, cookie_header) in [
@@ -81,7 +79,7 @@ async fn answers_not_found_for_someone_else_s_board_or_a_malformed_id(db_pool: P
 
 #[sqlx::test]
 async fn renaming_a_board_needs_a_session(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let created_board = create_board(&db_pool, &signed_in_person, "Personal").await;
 
     let response = patch_json_with_cookies(

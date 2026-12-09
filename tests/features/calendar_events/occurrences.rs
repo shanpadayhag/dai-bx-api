@@ -7,7 +7,7 @@ use crate::calendar_events::create::post_event;
 use crate::calendar_events::list::list_events;
 use crate::support::{
     SignedInPerson, build_test_app, delete_with_cookies, patch_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    sign_in_new_person,
 };
 
 const NOV_9: &str = "2026-11-09T09:00:00.000Z";
@@ -123,7 +123,7 @@ fn shown(title: &str, starts_at: &str) -> (String, String) {
 
 #[sqlx::test]
 async fn moves_only_this_occurrence(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let series_id = create_weekly_gym(&db_pool, &signed_in_person, json!({ "never": true })).await;
 
     let moved_occurrence = change_occurrence(
@@ -155,7 +155,7 @@ async fn moves_only_this_occurrence(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn edits_a_changed_occurrence_again(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let series_id = create_weekly_gym(&db_pool, &signed_in_person, json!({ "never": true })).await;
     change_occurrence(
         &db_pool,
@@ -189,7 +189,7 @@ async fn edits_a_changed_occurrence_again(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn deletes_only_this_occurrence(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let series_id = create_weekly_gym(&db_pool, &signed_in_person, json!({ "never": true })).await;
     change_occurrence(
         &db_pool,
@@ -240,7 +240,7 @@ async fn deletes_only_this_occurrence(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn changes_this_and_the_following_occurrences(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let series_id = create_weekly_gym(&db_pool, &signed_in_person, json!({ "never": true })).await;
 
     let first_changed = change_occurrence(
@@ -276,7 +276,7 @@ async fn changes_this_and_the_following_occurrences(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn splits_a_counted_series_without_adding_occurrences(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let series_id = create_weekly_gym(&db_pool, &signed_in_person, json!({ "after": 4 })).await;
 
     change_occurrence(
@@ -305,7 +305,7 @@ async fn splits_a_counted_series_without_adding_occurrences(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn deletes_this_and_the_following_occurrences(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let series_id = create_weekly_gym(&db_pool, &signed_in_person, json!({ "never": true })).await;
     change_occurrence(
         &db_pool,
@@ -342,7 +342,7 @@ async fn deletes_this_and_the_following_occurrences(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn deleting_the_first_occurrence_and_the_following_ones_removes_the_series(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let series_id = create_weekly_gym(&db_pool, &signed_in_person, json!({ "never": true })).await;
 
     let response = delete_occurrence(
@@ -373,7 +373,7 @@ async fn deleting_the_first_occurrence_and_the_following_ones_removes_the_series
 
 #[sqlx::test]
 async fn renaming_all_occurrences_keeps_the_changed_and_deleted_ones(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let series_id = create_weekly_gym(&db_pool, &signed_in_person, json!({ "never": true })).await;
     change_occurrence(
         &db_pool,
@@ -431,7 +431,7 @@ async fn renaming_all_occurrences_keeps_the_changed_and_deleted_ones(db_pool: Pg
 async fn moving_all_occurrences_to_another_weekday_drops_the_changed_and_deleted_ones(
     db_pool: PgPool,
 ) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let series_id = create_weekly_gym(&db_pool, &signed_in_person, json!({ "never": true })).await;
     change_occurrence(
         &db_pool,
@@ -489,7 +489,7 @@ async fn moving_all_occurrences_to_another_weekday_drops_the_changed_and_deleted
 
 #[sqlx::test]
 async fn deletes_all_occurrences(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let series_id = create_weekly_gym(&db_pool, &signed_in_person, json!({ "never": true })).await;
 
     let response =
@@ -508,8 +508,8 @@ async fn deletes_all_occurrences(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_an_occurrence_that_is_not_there(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let series_id = create_weekly_gym(&db_pool, &signed_in_person, json!({ "never": true })).await;
     let their_series_id =
         create_weekly_gym(&db_pool, &other_person, json!({ "never": true })).await;
@@ -571,7 +571,7 @@ async fn answers_not_found_for_an_occurrence_that_is_not_there(db_pool: PgPool) 
 
 #[sqlx::test]
 async fn refuses_a_bad_scope_or_a_repeat_on_one_occurrence(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let series_id = create_weekly_gym(&db_pool, &signed_in_person, json!({ "never": true })).await;
 
     for refused_body in [
@@ -621,7 +621,7 @@ async fn refuses_a_bad_scope_or_a_repeat_on_one_occurrence(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn stops_repeating_from_this_occurrence_on(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let series_id = create_weekly_gym(&db_pool, &signed_in_person, json!({ "never": true })).await;
 
     let plain_event = change_occurrence(
@@ -652,7 +652,7 @@ async fn stops_repeating_from_this_occurrence_on(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn stops_repeating_for_all_and_keeps_only_this_occurrence(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let series_id = create_weekly_gym(&db_pool, &signed_in_person, json!({ "never": true })).await;
 
     let plain_event = change_occurrence(
@@ -681,7 +681,7 @@ async fn stops_repeating_for_all_and_keeps_only_this_occurrence(db_pool: PgPool)
 
 #[sqlx::test]
 async fn stopping_a_changed_occurrence_keeps_its_change(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let series_id = create_weekly_gym(&db_pool, &signed_in_person, json!({ "never": true })).await;
     change_occurrence(
         &db_pool,

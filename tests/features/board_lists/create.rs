@@ -4,8 +4,7 @@ use sqlx::PgPool;
 
 use crate::boards::create::{board_id, create_board};
 use crate::support::{
-    SignedInPerson, build_test_app, post_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    SignedInPerson, build_test_app, post_json_with_cookies, response_json, sign_in_new_person,
 };
 
 pub async fn add_list(
@@ -78,7 +77,7 @@ pub fn places(expected_names: &[&str]) -> Vec<(String, i64)> {
 
 #[sqlx::test]
 async fn adds_each_new_list_last_with_a_trimmed_name(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let board = board_with_lists(
         &db_pool,
@@ -94,7 +93,7 @@ async fn adds_each_new_list_last_with_a_trimmed_name(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_list_name_that_is_empty_or_too_long(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let created_board = create_board(&db_pool, &signed_in_person, "Personal").await;
 
     for rejected_name in ["  ", &"a".repeat(101)] {
@@ -116,8 +115,8 @@ async fn refuses_a_list_name_that_is_empty_or_too_long(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_board_or_a_malformed_id(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let owner_board = create_board(&db_pool, &owner, "Mine").await;
 
     for (lists_path, cookie_header) in [
@@ -144,7 +143,7 @@ async fn answers_not_found_for_someone_else_s_board_or_a_malformed_id(db_pool: P
 
 #[sqlx::test]
 async fn adding_a_list_needs_a_session(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let created_board = create_board(&db_pool, &signed_in_person, "Personal").await;
 
     let response = post_json_with_cookies(

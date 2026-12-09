@@ -8,8 +8,7 @@ use crate::board_properties::create::{
 };
 use crate::boards::create::board_id;
 use crate::support::{
-    SignedInPerson, build_test_app, post_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    SignedInPerson, build_test_app, post_json_with_cookies, response_json, sign_in_new_person,
 };
 
 async fn move_to(
@@ -31,7 +30,7 @@ async fn move_to(
 
 #[sqlx::test]
 async fn moves_a_property_keeping_every_position_contiguous(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_size_and_link(&db_pool, &signed_in_person).await;
     let board = add_property(
         &db_pool,
@@ -54,7 +53,7 @@ async fn moves_a_property_keeping_every_position_contiguous(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn moves_an_option_keeping_every_position_contiguous(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_size_and_link(&db_pool, &signed_in_person).await;
     let small_move_path = format!("/options/{}/move", option_id(&board, "Size", "Small"));
 
@@ -73,7 +72,7 @@ async fn moves_an_option_keeping_every_position_contiguous(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_negative_position(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_size_and_link(&db_pool, &signed_in_person).await;
 
     for move_path in [
@@ -98,8 +97,8 @@ async fn refuses_a_negative_position(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_property_or_option(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let board = board_with_size_and_link(&db_pool, &owner).await;
 
     for move_path in [

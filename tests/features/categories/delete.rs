@@ -3,13 +3,12 @@ use sqlx::PgPool;
 
 use crate::categories::update::find_category_id;
 use crate::support::{
-    build_test_app, delete_with_cookies, get_with_cookies, response_json,
-    sign_up_with_authenticator,
+    build_test_app, delete_with_cookies, get_with_cookies, response_json, sign_in_new_person,
 };
 
 #[sqlx::test]
 async fn deletes_a_category(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let studies_category_id = find_category_id(&db_pool, &signed_in_person, "Studies").await;
 
     let response = delete_with_cookies(
@@ -44,8 +43,8 @@ async fn deletes_a_category(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_or_a_deleted_category(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let owner_category_id = find_category_id(&db_pool, &owner, "Goals").await;
 
     let other_person_response = delete_with_cookies(
@@ -73,7 +72,7 @@ async fn answers_not_found_for_someone_else_s_or_a_deleted_category(db_pool: PgP
 
 #[sqlx::test]
 async fn deleting_a_category_needs_a_session(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let work_category_id = find_category_id(&db_pool, &signed_in_person, "Work").await;
 
     let response = delete_with_cookies(

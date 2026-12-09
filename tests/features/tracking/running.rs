@@ -3,7 +3,7 @@ use sqlx::PgPool;
 
 use crate::cards::create::{board_with_cards, card_id};
 use crate::support::{
-    SignedInPerson, build_test_app, get_with_cookies, response_json, sign_up_with_authenticator,
+    SignedInPerson, build_test_app, get_with_cookies, response_json, sign_in_new_person,
 };
 use crate::tracking::start::{add_top_level_task, start_card, start_task};
 
@@ -32,7 +32,7 @@ fn running_titles(running_items: &serde_json::Value) -> Vec<&str> {
 
 #[sqlx::test]
 async fn lists_several_running_items_newest_first(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (changelog_task_id, _) =
         add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
     let (review_task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Review").await;
@@ -69,8 +69,8 @@ async fn lists_several_running_items_newest_first(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn lists_only_the_person_s_own_running_items(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let (task_id, _) = add_top_level_task(&db_pool, &owner, "Write the changelog").await;
     start_task(&db_pool, &owner, &task_id).await;
 

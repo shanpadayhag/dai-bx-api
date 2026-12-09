@@ -9,8 +9,7 @@ use crate::card_schedules::create::{
 use crate::card_schedules::reads::{calendar_week, read_board};
 use crate::cards::create::card;
 use crate::support::{
-    SignedInPerson, build_test_app, post_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    SignedInPerson, build_test_app, post_json_with_cookies, response_json, sign_in_new_person,
 };
 
 pub async fn post_pause_or_resume(
@@ -42,7 +41,7 @@ pub async fn pause_schedule(
 
 #[sqlx::test]
 async fn hides_a_paused_schedule_s_blocks_and_moves_until_it_resumes(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let weekly_schedule = create_schedule(
         &db_pool,
@@ -87,7 +86,7 @@ async fn hides_a_paused_schedule_s_blocks_and_moves_until_it_resumes(db_pool: Pg
 
 #[sqlx::test]
 async fn resumes_from_the_next_future_run_without_catching_up(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let daily_schedule = create_schedule(
         &db_pool,
@@ -127,8 +126,8 @@ async fn resumes_from_the_next_future_run_without_catching_up(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_when_pausing_someone_else_s_schedule(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let weekly_schedule = create_schedule(
         &db_pool,

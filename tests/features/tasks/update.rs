@@ -2,14 +2,12 @@ use axum::http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
 
-use crate::support::{
-    build_test_app, patch_json_with_cookies, response_json, sign_up_with_authenticator,
-};
+use crate::support::{build_test_app, patch_json_with_cookies, response_json, sign_in_new_person};
 use crate::tasks::create::{add_task, create_group_id, find_task_named, task_id_named};
 
 #[sqlx::test]
 async fn renames_a_task_and_sets_its_estimate(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
     let group_tasks = add_task(&db_pool, &signed_in_person, &task_group_id, "Draft", None).await;
     let draft_task_id = task_id_named(&group_tasks, "Draft");
@@ -32,7 +30,7 @@ async fn renames_a_task_and_sets_its_estimate(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn clears_the_estimate_with_null_and_keeps_it_when_absent(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
     let group_tasks = add_task(&db_pool, &signed_in_person, &task_group_id, "Task", None).await;
     let task_path = format!("/tasks/{}", task_id_named(&group_tasks, "Task"));
@@ -77,7 +75,7 @@ async fn clears_the_estimate_with_null_and_keeps_it_when_absent(db_pool: PgPool)
 
 #[sqlx::test]
 async fn refuses_a_bad_name_or_an_estimate_outside_one_minute_to_a_day(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
     let group_tasks = add_task(&db_pool, &signed_in_person, &task_group_id, "Task", None).await;
     let task_path = format!("/tasks/{}", task_id_named(&group_tasks, "Task"));
@@ -111,8 +109,8 @@ async fn refuses_a_bad_name_or_an_estimate_outside_one_minute_to_a_day(db_pool: 
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_or_a_malformed_task(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let owner_group_id = create_group_id(&db_pool, &owner).await;
     let owner_tasks = add_task(&db_pool, &owner, &owner_group_id, "Mine", None).await;
 
@@ -134,7 +132,7 @@ async fn answers_not_found_for_someone_else_s_or_a_malformed_task(db_pool: PgPoo
 
 #[sqlx::test]
 async fn updating_a_task_needs_a_session(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
     let group_tasks = add_task(&db_pool, &signed_in_person, &task_group_id, "Task", None).await;
 

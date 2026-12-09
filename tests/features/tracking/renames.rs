@@ -9,7 +9,7 @@ use crate::calendar_events::create::event_id;
 use crate::cards::create::{board_with_cards, card_id};
 use crate::support::{
     SignedInPerson, build_test_app, get_with_cookies, patch_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    sign_in_new_person,
 };
 use crate::tasks::create::{add_task, find_task_named};
 use crate::tracking::closing::find_calendar_event;
@@ -90,7 +90,7 @@ async fn card_detail(
 
 #[sqlx::test]
 async fn renaming_a_task_with_rename_events_renames_every_tracked_event(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
     let (finished_event_id, running_event_id) =
         finished_then_running(&db_pool, &signed_in_person, async || {
@@ -123,7 +123,7 @@ async fn renaming_a_task_with_rename_events_renames_every_tracked_event(db_pool:
 
 #[sqlx::test]
 async fn renaming_a_task_without_rename_events_keeps_the_old_names(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
     let (finished_event_id, running_event_id) =
         finished_then_running(&db_pool, &signed_in_person, async || {
@@ -157,7 +157,7 @@ async fn renaming_a_task_without_rename_events_keeps_the_old_names(db_pool: PgPo
 
 #[sqlx::test]
 async fn counts_tracked_events_per_task(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, task_group_id) =
         add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
     finished_then_running(&db_pool, &signed_in_person, async || {
@@ -190,7 +190,7 @@ async fn counts_tracked_events_per_task(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn renaming_a_card_renames_its_events_only_when_asked(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(
         &db_pool,
         &signed_in_person,

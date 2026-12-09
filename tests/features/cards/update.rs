@@ -5,7 +5,7 @@ use sqlx::PgPool;
 use crate::cards::create::{board_with_cards, card, card_id};
 use crate::support::{
     SignedInPerson, build_test_app, get_with_cookies, patch_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    sign_in_new_person,
 };
 
 async fn patch_card(
@@ -40,7 +40,7 @@ async fn read_notes(db_pool: &PgPool, signed_in_person: &SignedInPerson, card_id
 
 #[sqlx::test]
 async fn changes_the_title_notes_and_due_date_with_time(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(&db_pool, &signed_in_person, &[("Backlog", &["Plan"])]).await;
     let plan_card_id = card_id(&board, "Plan").to_owned();
 
@@ -71,7 +71,7 @@ async fn changes_the_title_notes_and_due_date_with_time(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn leaves_missing_fields_alone_and_clears_null_ones(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(&db_pool, &signed_in_person, &[("Backlog", &["Plan"])]).await;
     let plan_card_id = card_id(&board, "Plan").to_owned();
     patch_card(
@@ -126,7 +126,7 @@ async fn leaves_missing_fields_alone_and_clears_null_ones(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_bad_titles_notes_dates_and_times(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(&db_pool, &signed_in_person, &[("Backlog", &["Plan"])]).await;
     let plan_card_id = card_id(&board, "Plan").to_owned();
 
@@ -200,8 +200,8 @@ async fn refuses_bad_titles_notes_dates_and_times(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_card(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(&db_pool, &owner, &[("Backlog", &["Plan"])]).await;
 
     let response = patch_card(

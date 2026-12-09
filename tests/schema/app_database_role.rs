@@ -1,8 +1,6 @@
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::support::random_hash;
-
 async fn begin_as_app_role(db_pool: &PgPool) -> Transaction<'static, Postgres> {
     let mut app_transaction = db_pool.begin().await.expect("transaction should begin");
     sqlx::query("SET LOCAL ROLE daibx_app")
@@ -36,24 +34,22 @@ async fn insert_security_event(db_executor: impl sqlx::PgExecutor<'_>) {
 #[sqlx::test]
 async fn the_app_role_reads_and_writes_app_tables(db_pool: PgPool) {
     let mut app_transaction = begin_as_app_role(&db_pool).await;
-    let invite_id = Uuid::now_v7();
+    let throttle_key = format!("write:{}", Uuid::now_v7());
 
     sqlx::query(
-        "INSERT INTO invites (id, code_hash, expires_at)
-         VALUES ($1, $2, now() + interval '7 days')",
+        "INSERT INTO auth_throttles (key, failures, window_started_at) VALUES ($1, 1, now())",
     )
-    .bind(invite_id)
-    .bind(random_hash())
+    .bind(&throttle_key)
     .execute(&mut *app_transaction)
     .await
     .expect("the app role should add a row");
-    let changed_row = sqlx::query("UPDATE invites SET expires_at = now() WHERE id = $1")
-        .bind(invite_id)
+    let changed_row = sqlx::query("UPDATE auth_throttles SET failures = 2 WHERE key = $1")
+        .bind(&throttle_key)
         .execute(&mut *app_transaction)
         .await
         .expect("the app role should change a row");
-    let deleted_row = sqlx::query("DELETE FROM invites WHERE id = $1")
-        .bind(invite_id)
+    let deleted_row = sqlx::query("DELETE FROM auth_throttles WHERE key = $1")
+        .bind(&throttle_key)
         .execute(&mut *app_transaction)
         .await
         .expect("the app role should delete a row");

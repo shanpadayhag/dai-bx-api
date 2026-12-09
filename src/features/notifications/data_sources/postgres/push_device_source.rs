@@ -267,8 +267,8 @@ pub mod test_support {
 
     pub async fn seed_user_with_session(db_pool: &PgPool, email: &str) -> (Uuid, Uuid) {
         let user_id: Uuid = sqlx::query_scalar(
-            "INSERT INTO users (id, security_ref, name, email, password_hash, terms_version, terms_presented_at)
-             VALUES (gen_random_uuid(), gen_random_uuid(), 'Test Person', $1, '$argon2id$placeholder', 'draft-1', now())
+            "INSERT INTO users (id, security_ref, name, email)
+             VALUES (gen_random_uuid(), gen_random_uuid(), 'Test Person', $1)
              RETURNING id",
         )
         .bind(email)

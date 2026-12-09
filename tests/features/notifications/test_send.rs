@@ -5,8 +5,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::notifications::devices::{listed_device_ids, register_device_id};
 use crate::support::{
-    SignedInPerson, build_test_app, post_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    SignedInPerson, build_test_app, post_json_with_cookies, response_json, sign_in_new_person,
 };
 
 async fn push_service_answering(response_status: u16) -> MockServer {
@@ -47,7 +46,7 @@ async fn send_test(
 
 #[sqlx::test]
 async fn a_test_send_returns_200_and_records_the_delivery(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let device_id = register_device_id(&db_pool, &signed_in_person, "phone").await;
     let push_service = push_service_answering(201).await;
     point_device_at_fake_push_service(&db_pool, &device_id, &push_service).await;
@@ -67,7 +66,7 @@ async fn a_test_send_returns_200_and_records_the_delivery(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn a_device_the_push_service_no_longer_knows_returns_410_and_is_removed(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let device_id = register_device_id(&db_pool, &signed_in_person, "phone").await;
     let push_service = push_service_answering(410).await;
     point_device_at_fake_push_service(&db_pool, &device_id, &push_service).await;
@@ -84,7 +83,7 @@ async fn a_device_the_push_service_no_longer_knows_returns_410_and_is_removed(db
 
 #[sqlx::test]
 async fn a_refused_send_returns_502_and_keeps_the_device(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let device_id = register_device_id(&db_pool, &signed_in_person, "phone").await;
     let push_service = push_service_answering(500).await;
     point_device_at_fake_push_service(&db_pool, &device_id, &push_service).await;
@@ -100,7 +99,7 @@ async fn a_refused_send_returns_502_and_keeps_the_device(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn a_sixth_test_send_in_an_hour_returns_429(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let device_id = register_device_id(&db_pool, &signed_in_person, "phone").await;
     let push_service = push_service_answering(201).await;
     point_device_at_fake_push_service(&db_pool, &device_id, &push_service).await;
@@ -116,8 +115,8 @@ async fn a_sixth_test_send_in_an_hour_returns_429(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn a_test_send_to_another_persons_device_returns_404(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let device_id = register_device_id(&db_pool, &owner, "phone").await;
 
     let response = send_test(&db_pool, &other_person, &device_id).await;

@@ -4,13 +4,12 @@ use sqlx::PgPool;
 use crate::board_lists::create::{board_with_lists, list_id, list_places, places};
 use crate::boards::create::board_id;
 use crate::support::{
-    build_test_app, delete_with_cookies, get_with_cookies, response_json,
-    sign_up_with_authenticator,
+    build_test_app, delete_with_cookies, get_with_cookies, response_json, sign_in_new_person,
 };
 
 #[sqlx::test]
 async fn deletes_a_list_and_closes_the_gap_it_leaves(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_lists(&db_pool, &signed_in_person, &["A", "B", "C"]).await;
 
     let response = delete_with_cookies(
@@ -39,8 +38,8 @@ async fn deletes_a_list_and_closes_the_gap_it_leaves(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_or_an_already_deleted_list(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let board = board_with_lists(&db_pool, &owner, &["A"]).await;
     let list_path = format!("/lists/{}", list_id(&board, "A"));
 
@@ -65,7 +64,7 @@ async fn answers_not_found_for_someone_else_s_or_an_already_deleted_list(db_pool
 
 #[sqlx::test]
 async fn deleting_a_list_needs_a_session(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_lists(&db_pool, &signed_in_person, &["A"]).await;
 
     let response = delete_with_cookies(
@@ -80,7 +79,7 @@ async fn deleting_a_list_needs_a_session(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn deleting_a_list_removes_its_cards(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = crate::cards::create::board_with_cards(
         &db_pool,
         &signed_in_person,

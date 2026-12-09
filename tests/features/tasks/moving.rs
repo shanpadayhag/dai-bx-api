@@ -4,7 +4,7 @@ use sqlx::PgPool;
 
 use crate::support::{
     SignedInPerson, build_test_app, get_with_cookies, post_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    sign_in_new_person,
 };
 use crate::tasks::completion::set_task_done;
 use crate::tasks::create::{
@@ -82,7 +82,7 @@ async fn seed_four_siblings(
 
 #[sqlx::test]
 async fn reorders_a_task_to_the_first_middle_and_last_place(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_group_id, group_tasks) = seed_four_siblings(&db_pool, &signed_in_person).await;
     let task_c_id = task_id_named(&group_tasks, "C");
 
@@ -113,7 +113,7 @@ async fn reorders_a_task_to_the_first_middle_and_last_place(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn clamps_a_position_past_the_end_to_last_place(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_group_id, group_tasks) = seed_four_siblings(&db_pool, &signed_in_person).await;
 
     let moved_tasks = response_json(
@@ -135,7 +135,7 @@ async fn clamps_a_position_past_the_end_to_last_place(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn moves_a_task_under_another_parent_in_the_same_group(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_group_id, group_tasks) = seed_four_siblings(&db_pool, &signed_in_person).await;
     let task_a_id = task_id_named(&group_tasks, "A");
 
@@ -162,7 +162,7 @@ async fn moves_a_task_under_another_parent_in_the_same_group(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn moves_a_three_level_subtree_to_another_group(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let source_group_id = create_group_id(&db_pool, &signed_in_person).await;
     let destination_group_id = create_group_id(&db_pool, &signed_in_person).await;
     add_task(&db_pool, &signed_in_person, &source_group_id, "Stays", None).await;
@@ -228,7 +228,7 @@ async fn moves_a_three_level_subtree_to_another_group(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_move_under_itself_or_its_own_subtask(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
     let deepest_task_id = add_task_chain(&db_pool, &signed_in_person, &task_group_id, 3).await;
     let group_tasks = read_group_tasks(&db_pool, &signed_in_person, &task_group_id).await;
@@ -253,7 +253,7 @@ async fn refuses_a_move_under_itself_or_its_own_subtask(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_move_that_would_nest_deeper_than_32_levels(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
     let deep_task_id = add_task_chain(&db_pool, &signed_in_person, &task_group_id, 31).await;
     let pair_parent_tasks = add_task(
@@ -291,7 +291,7 @@ async fn refuses_a_move_that_would_nest_deeper_than_32_levels(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn moving_an_open_task_under_a_done_parent_reopens_it(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
     let deepest_task_id = add_task_chain(&db_pool, &signed_in_person, &task_group_id, 2).await;
     let group_tasks = add_task(&db_pool, &signed_in_person, &task_group_id, "Loose", None).await;
@@ -325,7 +325,7 @@ async fn moving_an_open_task_under_a_done_parent_reopens_it(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn moving_a_done_task_under_a_done_parent_keeps_both_done(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let task_group_id = create_group_id(&db_pool, &signed_in_person).await;
     add_task(
         &db_pool,
@@ -374,7 +374,7 @@ async fn moving_a_done_task_under_a_done_parent_keeps_both_done(db_pool: PgPool)
 
 #[sqlx::test]
 async fn refuses_a_negative_position(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_group_id, group_tasks) = seed_four_siblings(&db_pool, &signed_in_person).await;
 
     let response = move_task(
@@ -390,8 +390,8 @@ async fn refuses_a_negative_position(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_task_group_or_parent(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let (owner_group_id, owner_tasks) = seed_four_siblings(&db_pool, &owner).await;
     let (other_group_id, other_tasks) = seed_four_siblings(&db_pool, &other_person).await;
     let owner_second_group_id = create_group_id(&db_pool, &owner).await;
@@ -424,7 +424,7 @@ async fn answers_not_found_for_someone_else_s_task_group_or_parent(db_pool: PgPo
 
 #[sqlx::test]
 async fn moving_a_task_needs_a_session(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_group_id, group_tasks) = seed_four_siblings(&db_pool, &signed_in_person).await;
 
     let response = post_json_with_cookies(

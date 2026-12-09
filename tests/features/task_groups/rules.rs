@@ -7,7 +7,7 @@ use sqlx::PgPool;
 
 use crate::support::{
     SignedInPerson, build_test_app, patch_json_with_cookies, post_json_with_cookies, response_json,
-    send, sign_up_with_authenticator,
+    send, sign_in_new_person,
 };
 use crate::task_groups::create::create_group;
 use crate::tasks::completion::set_task_done;
@@ -72,7 +72,7 @@ fn wall_clock_in(instant_value: &serde_json::Value, time_zone_name: &str) -> (i8
 
 #[sqlx::test]
 async fn creates_a_group_with_rules_and_reads_them_back(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let created_group = create_group(
         &db_pool,
@@ -99,7 +99,7 @@ async fn creates_a_group_with_rules_and_reads_them_back(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn changing_only_the_name_keeps_the_rules_and_null_clears_them(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let weekend_group = create_group(
         &db_pool,
         &signed_in_person,
@@ -143,7 +143,7 @@ async fn changing_only_the_name_keeps_the_rules_and_null_clears_them(db_pool: Pg
 
 #[sqlx::test]
 async fn refuses_bad_rules(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let today_group = create_group(&db_pool, &signed_in_person, json!({ "name": "Today" })).await;
 
     for refused_body in [
@@ -178,8 +178,8 @@ async fn refuses_bad_rules(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_when_setting_rules_on_someone_else_s_group(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let owner_group = create_group(&db_pool, &owner, json!({ "name": "Mine" })).await;
 
     let response = patch_group(
@@ -197,7 +197,7 @@ async fn answers_not_found_when_setting_rules_on_someone_else_s_group(db_pool: P
 async fn works_the_timetable_out_in_the_device_zone_when_no_calendar_zone_is_stored(
     db_pool: PgPool,
 ) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     create_group(
         &db_pool,
         &signed_in_person,
@@ -225,7 +225,7 @@ async fn works_the_timetable_out_in_the_device_zone_when_no_calendar_zone_is_sto
 
 #[sqlx::test]
 async fn a_tick_from_before_the_last_uncheck_counts_as_open(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let daily_group = create_group(
         &db_pool,
         &signed_in_person,

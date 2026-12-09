@@ -5,7 +5,7 @@ use sqlx::PgPool;
 use crate::categories::update::find_category_id;
 use crate::support::{
     SignedInPerson, build_test_app, delete_with_cookies, get, get_with_cookies,
-    patch_json_with_cookies, response_json, sign_up_with_authenticator,
+    patch_json_with_cookies, response_json, sign_in_new_person,
 };
 
 pub async fn patch_time_tracking(
@@ -38,7 +38,7 @@ async fn read_time_tracking(
 
 #[sqlx::test]
 async fn a_new_account_has_the_default_settings(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     assert_eq!(
         read_time_tracking(&db_pool, &signed_in_person).await,
@@ -57,7 +57,7 @@ async fn a_new_account_has_the_default_settings(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn each_field_updates_on_its_own(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let studies_category_id = find_category_id(&db_pool, &signed_in_person, "Studies").await;
 
     for (field_name, field_value) in [
@@ -113,7 +113,7 @@ async fn each_field_updates_on_its_own(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_an_interval_outside_5_to_240_or_a_bad_time(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     for refused_change in [
         json!({ "checkInIntervalMinutes": 4 }),
@@ -145,8 +145,8 @@ async fn refuses_an_interval_outside_5_to_240_or_a_bad_time(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_another_person_s_category(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let other_category_id = find_category_id(&db_pool, &other_person, "Studies").await;
 
     for refused_category_id in [other_category_id.as_str(), "not-a-uuid"] {
@@ -171,7 +171,7 @@ async fn answers_not_found_for_another_person_s_category(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn deleting_the_category_clears_the_setting(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let studies_category_id = find_category_id(&db_pool, &signed_in_person, "Studies").await;
     let response = patch_time_tracking(
         &db_pool,
@@ -216,7 +216,7 @@ fn custom_planning_week() -> serde_json::Value {
 
 #[sqlx::test]
 async fn saves_a_planning_week_and_sets_it_back_to_working_hours(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let saved_response = patch_time_tracking(
         &db_pool,
@@ -256,7 +256,7 @@ async fn saves_a_planning_week_and_sets_it_back_to_working_hours(db_pool: PgPool
 
 #[sqlx::test]
 async fn refuses_a_planning_week_that_is_not_seven_good_days(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let one_day = json!({ "start": "08:00", "end": "12:00" });
 
     for (rejected_week, expected_error) in [

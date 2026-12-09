@@ -8,8 +8,7 @@ use crate::board_properties::create::{
 };
 use crate::boards::create::{board_id, create_board};
 use crate::support::{
-    SignedInPerson, build_test_app, post_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    SignedInPerson, build_test_app, post_json_with_cookies, response_json, sign_in_new_person,
 };
 
 async fn post_option(
@@ -29,7 +28,7 @@ async fn post_option(
 
 #[sqlx::test]
 async fn adds_an_option_last_with_a_lowercase_color(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_size_and_link(&db_pool, &signed_in_person).await;
 
     let response = post_option(
@@ -54,7 +53,7 @@ async fn adds_an_option_last_with_a_lowercase_color(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_conflict_for_an_option_name_taken_in_any_case(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_size_and_link(&db_pool, &signed_in_person).await;
 
     let response = post_option(
@@ -75,7 +74,7 @@ async fn answers_conflict_for_an_option_name_taken_in_any_case(db_pool: PgPool) 
 
 #[sqlx::test]
 async fn refuses_an_option_on_a_text_property_or_with_a_bad_color(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_size_and_link(&db_pool, &signed_in_person).await;
 
     let text_option = post_option(
@@ -109,7 +108,7 @@ async fn refuses_an_option_on_a_text_property_or_with_a_bad_color(db_pool: PgPoo
 
 #[sqlx::test]
 async fn refuses_a_fifty_first_option(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let created_board = create_board(&db_pool, &signed_in_person, "Personal").await;
     let fifty_options: Vec<serde_json::Value> = (1..=50)
         .map(|option_number| json!({ "name": format!("Option {option_number}") }))
@@ -141,8 +140,8 @@ async fn refuses_a_fifty_first_option(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_property(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let board = board_with_size_and_link(&db_pool, &owner).await;
 
     let response = post_option(

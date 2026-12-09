@@ -12,7 +12,7 @@ use crate::cards::create::{board_with_cards, card_id, card_titles_by_list};
 use crate::cards::history::{drag_card, move_shapes, read_history, shape};
 use crate::support::{
     SignedInPerson, build_test_app, delete_with_cookies, put_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    sign_in_new_person,
 };
 use crate::tasks::completion::set_task_done;
 use crate::tasks::create::{add_task, task_id_named};
@@ -127,7 +127,7 @@ fn target(list_id: &str, list_name: &str) -> serde_json::Value {
 
 #[sqlx::test]
 async fn saves_both_one_or_neither_trigger(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let release_board = release_board(&db_pool, &signed_in_person).await;
 
     let both_saved = save_triggers(
@@ -177,8 +177,8 @@ async fn saves_both_one_or_neither_trigger(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_a_column_on_another_board_or_someone_else_s_card(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let release_board = release_board(&db_pool, &owner).await;
     let other_board = board_with_lists(&db_pool, &owner, &["Elsewhere"]).await;
 
@@ -203,7 +203,7 @@ async fn answers_not_found_for_a_column_on_another_board_or_someone_else_s_card(
 
 #[sqlx::test]
 async fn every_start_moves_the_card_to_the_top_of_its_started_column(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let release_board = release_board(&db_pool, &signed_in_person).await;
     let to_do_list_id = list_id(&release_board.board, "To Do").to_owned();
     save_triggers(
@@ -261,7 +261,7 @@ async fn every_start_moves_the_card_to_the_top_of_its_started_column(db_pool: Pg
 async fn completing_the_last_open_linked_task_moves_the_card_to_its_finished_column(
     db_pool: PgPool,
 ) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let release_board = release_board(&db_pool, &signed_in_person).await;
     save_triggers(
         &db_pool,
@@ -311,7 +311,7 @@ async fn completing_the_last_open_linked_task_moves_the_card_to_its_finished_col
 
 #[sqlx::test]
 async fn marking_the_last_task_done_from_finish_moves_the_card_too(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let release_board = release_board(&db_pool, &signed_in_person).await;
     save_triggers(
         &db_pool,
@@ -348,7 +348,7 @@ async fn marking_the_last_task_done_from_finish_moves_the_card_too(db_pool: PgPo
 
 #[sqlx::test]
 async fn a_top_level_task_s_open_subtasks_on_the_same_card_count_as_completed(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let release_board = release_board(&db_pool, &signed_in_person).await;
     save_triggers(
         &db_pool,
@@ -393,7 +393,7 @@ async fn a_top_level_task_s_open_subtasks_on_the_same_card_count_as_completed(db
 
 #[sqlx::test]
 async fn a_deleted_target_column_flags_the_trigger_and_moves_nothing(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(
         &db_pool,
         &signed_in_person,

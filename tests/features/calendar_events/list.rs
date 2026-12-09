@@ -4,7 +4,7 @@ use sqlx::PgPool;
 
 use crate::calendar_events::create::{create_planned_event, post_event};
 use crate::support::{
-    SignedInPerson, build_test_app, get_with_cookies, response_json, sign_up_with_authenticator,
+    SignedInPerson, build_test_app, get_with_cookies, response_json, sign_in_new_person,
 };
 
 pub async fn get_events(
@@ -43,7 +43,7 @@ fn event_titles(listed_events: &[serde_json::Value]) -> Vec<&str> {
 
 #[sqlx::test]
 async fn lists_events_overlapping_the_week_in_start_order(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     for (title, start, end) in [
         (
             "Ends at the week start",
@@ -95,7 +95,7 @@ async fn lists_events_overlapping_the_week_in_start_order(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn takes_the_day_from_midnight_to_midnight_in_the_asked_zone(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     for (title, start, end) in [
         (
             "Late on the 4th in UTC",
@@ -141,7 +141,7 @@ async fn takes_the_day_from_midnight_to_midnight_in_the_asked_zone(db_pool: PgPo
 
 #[sqlx::test]
 async fn takes_the_25_hours_of_the_day_the_clocks_go_back(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     for (title, start, end) in [
         ("Saturday night", "2026-10-24T22:00", "2026-10-24T22:30"),
         (
@@ -180,7 +180,7 @@ async fn takes_the_25_hours_of_the_day_the_clocks_go_back(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn returns_an_event_typed_in_another_zone_at_the_right_instant(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let response = post_event(
         &db_pool,
         &signed_in_person,
@@ -209,8 +209,8 @@ async fn returns_an_event_typed_in_another_zone_at_the_right_instant(db_pool: Pg
 
 #[sqlx::test]
 async fn lists_only_the_signed_in_person_s_events(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     create_planned_event(
         &db_pool,
         &other_person,
@@ -240,7 +240,7 @@ async fn lists_only_the_signed_in_person_s_events(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_bad_day_length_or_zone(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     for (rule_description, query) in [
         ("three days", "start=2026-11-02&days=3&timeZone=UTC"),

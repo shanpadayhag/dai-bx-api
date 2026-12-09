@@ -3,12 +3,12 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use crate::support::{
-    build_test_app, post_json, post_json_with_cookies, response_json, sign_up_with_authenticator,
+    build_test_app, post_json, post_json_with_cookies, response_json, sign_in_new_person,
 };
 
 #[sqlx::test]
 async fn creates_a_category_with_a_trimmed_name_and_lowercase_color(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let response = post_json_with_cookies(
         build_test_app(db_pool),
@@ -27,7 +27,7 @@ async fn creates_a_category_with_a_trimmed_name_and_lowercase_color(db_pool: PgP
 
 #[sqlx::test]
 async fn refuses_a_name_already_used_in_any_letter_case(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let response = post_json_with_cookies(
         build_test_app(db_pool),
@@ -46,7 +46,7 @@ async fn refuses_a_name_already_used_in_any_letter_case(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_name_that_is_empty_or_too_long(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     for rejected_name in ["   ", &"a".repeat(51)] {
         let response = post_json_with_cookies(
@@ -67,7 +67,7 @@ async fn refuses_a_name_that_is_empty_or_too_long(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_color_that_is_not_six_hex_digits(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     for rejected_color in ["red", "#12345", "#12345g", "123456"] {
         let response = post_json_with_cookies(

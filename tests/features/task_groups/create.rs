@@ -4,7 +4,7 @@ use sqlx::PgPool;
 
 use crate::support::{
     SignedInPerson, build_test_app, post_json, post_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    sign_in_new_person,
 };
 
 pub async fn create_group(
@@ -25,7 +25,7 @@ pub async fn create_group(
 
 #[sqlx::test]
 async fn creates_a_group_with_just_a_trimmed_name_and_no_category(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let created_group = create_group(
         &db_pool,
@@ -61,7 +61,7 @@ async fn creates_a_group_with_just_a_trimmed_name_and_no_category(db_pool: PgPoo
 
 #[sqlx::test]
 async fn allows_two_groups_with_the_same_name(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let first_group = create_group(&db_pool, &signed_in_person, json!({ "name": "Today" })).await;
     let second_group = create_group(&db_pool, &signed_in_person, json!({ "name": "Today" })).await;
@@ -71,7 +71,7 @@ async fn allows_two_groups_with_the_same_name(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_name_that_is_empty_or_too_long(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     for rejected_name in ["  ", &"a".repeat(201)] {
         let response = post_json_with_cookies(

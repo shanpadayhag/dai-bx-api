@@ -7,7 +7,7 @@ use crate::cards::create::{board_with_cards, card_id};
 use crate::categories::update::find_category_id;
 use crate::support::{
     SignedInPerson, build_test_app, get, get_with_cookies, post_json, post_json_with_cookies,
-    response_json, sign_up_with_authenticator,
+    response_json, sign_in_new_person,
 };
 
 pub const FIRST_MONDAY: &str = "2030-01-07T10:00:00.000Z";
@@ -123,7 +123,7 @@ pub async fn read_card(
 
 #[sqlx::test]
 async fn creates_a_repeating_schedule_that_shows_on_the_card(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
 
     let response = post_schedule(
@@ -162,7 +162,7 @@ async fn creates_a_repeating_schedule_that_shows_on_the_card(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn creates_a_once_schedule_in_its_own_zone_with_a_block(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let studies_category_id = find_category_id(&db_pool, &signed_in_person, "Studies").await;
 
@@ -195,7 +195,7 @@ async fn creates_a_once_schedule_in_its_own_zone_with_a_block(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn runs_a_repeat_that_started_in_the_past_from_its_next_future_occurrence(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let before_create = now_millis();
 
@@ -243,7 +243,7 @@ pub fn iso_millis(instant_text: &str) -> i64 {
 
 #[sqlx::test]
 async fn refuses_a_schedule_that_can_never_run_or_is_badly_formed(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let to_do = scheduled_card.to_do_list_id.as_str();
 
@@ -318,7 +318,7 @@ async fn refuses_a_schedule_that_can_never_run_or_is_badly_formed(db_pool: PgPoo
 
 #[sqlx::test]
 async fn refuses_the_21st_schedule_on_a_card(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     for day_of_month in 1..=20 {
         create_schedule(
@@ -346,8 +346,8 @@ async fn refuses_the_21st_schedule_on_a_card(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_a_list_card_or_category_that_is_not_theirs(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let other_board = board_with_review_card(&db_pool, &signed_in_person).await;
     let their_card = board_with_review_card(&db_pool, &other_person).await;
@@ -406,7 +406,7 @@ async fn answers_not_found_for_a_list_card_or_category_that_is_not_theirs(db_poo
 
 #[sqlx::test]
 async fn schedules_need_a_session(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
 
     let response = post_json(

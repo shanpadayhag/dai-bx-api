@@ -343,8 +343,6 @@ mod tests {
                 &NewUser {
                     name: String::from("Shan Padayhag"),
                     email: String::from("person@example.com"),
-                    password_hash: String::from("unused"),
-                    terms_version: String::from("test-terms-1"),
                 },
             )
             .await

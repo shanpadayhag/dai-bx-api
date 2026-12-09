@@ -9,6 +9,7 @@ use crate::features::accounts_client::actions::redeem_authorization_code::{
 };
 use crate::features::auth::actions::start_accounts_sign_in::callback_uri;
 use crate::features::auth::error::AuthError;
+use crate::features::categories::actions::create_default_categories::CreateDefaultCategories;
 use crate::features::security_log::actions::record_security_event::RecordSecurityEvent;
 use crate::features::security_log::entities::security_event::{
     NewSecurityEvent, SecurityEventDetails, SecurityEventType,
@@ -46,6 +47,7 @@ pub struct FinishAccountsSignIn<'a> {
     take_sign_in_request: TakeSignInRequest<'a>,
     redeem_authorization_code: RedeemAuthorizationCode<'a>,
     record_accounts_user: RecordAccountsUser,
+    create_default_categories: CreateDefaultCategories,
     create_session: CreateSession,
     record_security_event: RecordSecurityEvent,
 }
@@ -65,6 +67,7 @@ impl<'a> FinishAccountsSignIn<'a> {
                 &app_state.accounts_key_cache,
             ),
             record_accounts_user: RecordAccountsUser::new(),
+            create_default_categories: CreateDefaultCategories::new(),
             create_session: CreateSession::new(),
             record_security_event: RecordSecurityEvent::new(),
         }
@@ -142,6 +145,11 @@ impl<'a> FinishAccountsSignIn<'a> {
                 },
             )
             .await?;
+        if signed_in_user.is_new {
+            self.create_default_categories
+                .execute(&mut *sign_in_transaction, signed_in_user.id)
+                .await?;
+        }
         let session_tokens = self
             .create_session
             .execute_linked_to_accounts(

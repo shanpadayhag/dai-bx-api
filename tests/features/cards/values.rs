@@ -11,7 +11,7 @@ use crate::boards::create::{board_id, create_board};
 use crate::cards::create::{add_card, card, card_id};
 use crate::support::{
     SignedInPerson, build_test_app, delete_with_cookies, put_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    sign_in_new_person,
 };
 
 async fn board_with_a_card(
@@ -96,7 +96,7 @@ async fn clear_value(
 
 #[sqlx::test]
 async fn sets_each_kind_in_property_order_keeping_numbers_exact(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_a_card(&db_pool, &signed_in_person).await;
 
     set_value(
@@ -144,7 +144,7 @@ async fn sets_each_kind_in_property_order_keeping_numbers_exact(db_pool: PgPool)
 
 #[sqlx::test]
 async fn clears_each_kind_and_accepts_clearing_an_unset_value(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_a_card(&db_pool, &signed_in_person).await;
     for (property_name, value_body) in [
         (
@@ -177,7 +177,7 @@ async fn clears_each_kind_and_accepts_clearing_an_unset_value(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_value_of_the_wrong_kind(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_a_card(&db_pool, &signed_in_person).await;
 
     for (property_name, value_body, expected_message) in [
@@ -207,7 +207,7 @@ async fn refuses_a_value_of_the_wrong_kind(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_another_property_s_option_or_a_malformed_one(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_a_card(&db_pool, &signed_in_person).await;
 
     for value_body in [
@@ -233,7 +233,7 @@ async fn refuses_another_property_s_option_or_a_malformed_one(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_bad_text_numbers_or_value_shapes(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_a_card(&db_pool, &signed_in_person).await;
     let number_message = "a number has at most 15 digits before the point and 6 after, like 2.50";
 
@@ -280,8 +280,8 @@ async fn refuses_bad_text_numbers_or_value_shapes(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_another_board_s_property_or_someone_else_s_card(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let board = board_with_a_card(&db_pool, &owner).await;
     let other_board = create_board(&db_pool, &owner, "Studies").await;
     let other_board = add_property(

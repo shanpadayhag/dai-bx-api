@@ -4,8 +4,7 @@ use sqlx::PgPool;
 
 use crate::board_lists::create::{board_with_lists, list_id, list_places, places};
 use crate::support::{
-    SignedInPerson, build_test_app, post_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    SignedInPerson, build_test_app, post_json_with_cookies, response_json, sign_in_new_person,
 };
 
 async fn move_list(
@@ -27,7 +26,7 @@ async fn move_list(
 
 #[sqlx::test]
 async fn moves_a_list_and_keeps_every_position_contiguous(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_lists(&db_pool, &signed_in_person, &["A", "B", "C", "D"]).await;
 
     let moved_right = move_list(&db_pool, &signed_in_person, list_id(&board, "A"), 2).await;
@@ -41,7 +40,7 @@ async fn moves_a_list_and_keeps_every_position_contiguous(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn clamps_a_position_past_the_end_to_last(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_lists(&db_pool, &signed_in_person, &["A", "B", "C"]).await;
 
     let moved_board = move_list(&db_pool, &signed_in_person, list_id(&board, "A"), 99).await;
@@ -51,7 +50,7 @@ async fn clamps_a_position_past_the_end_to_last(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_negative_position(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_lists(&db_pool, &signed_in_person, &["A", "B"]).await;
 
     let response = post_json_with_cookies(
@@ -71,8 +70,8 @@ async fn refuses_a_negative_position(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_list(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let board = board_with_lists(&db_pool, &owner, &["A", "B"]).await;
 
     let response = post_json_with_cookies(

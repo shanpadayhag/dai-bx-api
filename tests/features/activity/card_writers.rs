@@ -20,7 +20,7 @@ use crate::planning::accept::{block, post_accept};
 use crate::planning::proposal::{group_with_tasks, planning_person};
 use crate::support::{
     build_test_app, patch_json_with_cookies, production_sized_pool, response_json,
-    sign_up_with_authenticator,
+    sign_in_new_person,
 };
 use crate::tasks::create::task_id_named;
 use crate::tracking::finish::{minutes_from_now, post_finish};
@@ -28,7 +28,7 @@ use crate::tracking::start::start_task;
 
 #[sqlx::test]
 async fn dragging_a_card_to_another_column_adds_a_card_moved_entry(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(
         &db_pool,
         &signed_in_person,
@@ -58,7 +58,7 @@ async fn dragging_a_card_to_another_column_adds_a_card_moved_entry(db_pool: PgPo
 
 #[sqlx::test]
 async fn reordering_inside_a_column_adds_a_by_hand_move(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board =
         board_with_cards(&db_pool, &signed_in_person, &[("To Do", &["Plan", "Ship"])]).await;
 
@@ -79,7 +79,7 @@ async fn reordering_inside_a_column_adds_a_by_hand_move(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn archiving_and_restoring_add_two_card_moved_entries(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(&db_pool, &signed_in_person, &[("Done", &["Release"])]).await;
     let release_card_id = card_id(&board, "Release").to_owned();
 
@@ -103,7 +103,7 @@ async fn archiving_and_restoring_add_two_card_moved_entries(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn an_idle_archive_adds_an_archived_idle_entry(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(&db_pool, &signed_in_person, &[("Done", &["Release"])]).await;
     let release_card_id = card_id(&board, "Release").to_owned();
     let response = patch_json_with_cookies(
@@ -136,7 +136,7 @@ async fn an_idle_archive_adds_an_archived_idle_entry(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn trigger_moves_add_their_own_entries_after_the_start_and_finish(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let release_board = release_board(&db_pool, &signed_in_person).await;
     save_triggers(
         &db_pool,
@@ -183,7 +183,7 @@ async fn trigger_moves_add_their_own_entries_after_the_start_and_finish(db_pool:
 
 #[sqlx::test]
 async fn a_schedule_run_that_moves_adds_one_schedule_ran_entry(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let weekly_schedule = create_schedule(
         &db_pool,
@@ -210,7 +210,7 @@ async fn a_schedule_run_that_moves_adds_one_schedule_ran_entry(db_pool: PgPool) 
 
 #[sqlx::test]
 async fn a_schedule_run_that_finds_the_card_in_place_says_it_did_not_move(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let weekly_schedule = create_schedule(
         &db_pool,

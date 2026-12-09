@@ -79,10 +79,6 @@ The code is organised by feature (`src/features/<feature>/`), each with its own 
   ```sh
   brew install postgresql@16
   ```
-- [Mailpit](https://mailpit.axllent.org/), which catches emails sent during local runs and tests (needed once the API sends email)
-  ```sh
-  brew install mailpit
-  ```
 
 ### Installation
 
@@ -110,12 +106,7 @@ The code is organised by feature (`src/features/<feature>/`), each with its own 
    ```sh
    openssl ecparam -name prime256v1 -genkey -noout -outform DER | tail -c +8 | head -c 32 | base64 | tr '+/' '-_' | tr -d '=\n'
    ```
-5. Start Mailpit in another terminal, so email tests have an inbox to deliver to:
-   ```sh
-   mailpit --smtp 127.0.0.1:1025 --listen 127.0.0.1:8025
-   ```
-   Its inbox is at http://127.0.0.1:8025. Homebrew compiles it from source on older macOS; `GOBIN=$HOME/.local/bin go install github.com/axllent/mailpit@v1.32.0` is quicker if Go is installed.
-6. Run the tests. Each test gets its own fresh database on the local cluster.
+5. Run the tests. Each test gets its own fresh database on the local cluster.
    ```sh
    cargo test
    ```
@@ -147,32 +138,15 @@ People sign in with [Accounts](https://github.com/shanpadayhag/accounts), the sh
 | POST | `/auth/backchannel` | form `logout_token` signed by Accounts → `200` once acted on (sign out one Accounts session, every session, or erase the person), also for a replay; `400` for a token that fails any check |
 | POST | `/auth/sign-out` | `{}` with a session → `200 {"redirect"}`: Accounts' end-session address, or `/sign-in` for a session from before the move |
 
-The password, code, email-link and account-security routes below stay only until the cleanup release removes them, for sessions started before the move.
+The rest of the API:
 
 | Method | Path | Answers |
 | --- | --- | --- |
 | GET | `/health` | `200 {"status":"ok"}` when the database answers, `500 {"error":"internal server error"}` when it doesn't |
-| POST | `/auth/sign-up` | `{"inviteCode","name","email","password"}` → `202 {"status":"verification_email_sent"}`, also for an email that's already taken; `429` after 3 an hour for one address, 10 an hour from one IP address, or 100 emails in 24 hours overall |
-| POST | `/auth/verify-email` | `{"token"}` from the emailed link → `200 {"next":"set_up_authenticator"}` and a 5-minute challenge cookie |
-| POST | `/auth/verify-email/resend` | `{"email"}` → `202 {"status":"verification_email_sent"}` whether or not the account exists; `429` after 3 an hour for one address, 10 an hour from one IP address, or 100 emails in 24 hours overall |
-| GET | `/auth/mfa/setup` | with the challenge cookie → `200 {"otpauthUri","manualEntryKey"}` for the authenticator app; `401` without a live setup challenge |
-| POST | `/auth/mfa/setup/confirm` | `{"code"}` → `200 {"recoveryCodes":[…10]}` shown once, plus the access and refresh cookies; `422` for a wrong code, `401` after 5 wrong codes or 5 minutes |
-| POST | `/auth/sign-in` | `{"email","password"}` → `200 {"next":"enter_code"}` (or `set_up_authenticator`, `verify_email`, or `signed_in` on a remembered device); `401 {"error":"the email or password is incorrect"}` for any wrong pair; `429` after repeated failures |
-| POST | `/auth/mfa/verify` | `{"code","rememberDevice"}` with the challenge cookie; an authenticator code or a recovery code → `200 {"next":"signed_in"}` and the session cookies, plus `"remainingRecoveryCodes"` after a recovery code |
 | POST | `/auth/refresh` | `{}` with the refresh cookie → `200 {"status":"refreshed"}` and a new cookie pair; `401` when the session is over or the token was reused |
-| POST | `/auth/password-reset` | `{"email"}` → `202 {"status":"reset_email_sent"}` whether or not the account exists; `429` after 3 an hour for one address, 10 an hour from one IP address, or 100 emails in 24 hours overall |
-| POST | `/auth/password-reset/complete` | `{"token","password"}` → `200 {"next":"enter_code"}` and a challenge cookie; every session and remembered device ends; `422` for a used, expired or refused password |
 | GET | `/auth/session` | with the access cookie → `200 {"user":{"name","email","accentColor","theme"}}`; `401` when signed out, idle 7 days, or 30 days after sign-in |
-| GET | `/account` | with a session → `200 {"name","email","accentColor","theme","security":{"recoveryCodesRemaining","activeSessionCount"},"manageUrl"}`, where `manageUrl` is the Accounts page for the rest |
+| GET | `/account` | with a session → `200 {"name","email","accentColor","theme","manageUrl"}`, where `manageUrl` is the Accounts page for the password, authenticator, email, sessions and deletion |
 | PATCH | `/account` | any of `{"name","accentColor","theme"}` → `200` with the updated profile; `422` for an unknown color or theme |
-| POST | `/account/password` | `{"currentPassword","newPassword"}` → `200 {"status":"password_changed"}`; ends every other session; `422` for a wrong current password |
-| POST | `/account/email` | `{"password","code","newEmail"}` → `202 {"status":"confirmation_email_sent"}` and a link to the new address; `429` after 3 an hour for one address or 100 emails in 24 hours overall |
-| GET | `/account/sessions` | with a session → `200 {"sessions":[{"id","createdAt","lastSeenAt","userAgent","isCurrent"}]}`, most recently used first |
-| POST | `/account/sessions/end` | `{"sessionId","password"}` → `200 {"status":"session_ended"}`; ends another of your sessions |
-| POST | `/account/sessions/end-all` | `{"password"}` → `200 {"status":"signed_out"}`; ends every session and forgets every remembered device |
-| POST | `/account/recovery-codes` | `{"password","code"}` → `200 {"recoveryCodes":[…10]}`; every earlier code stops working |
-| POST | `/account/authenticator` | `{"password","code"}` (a recovery code works) → `200 {"next":"set_up_authenticator"}` and a challenge cookie for `GET /auth/mfa/setup` |
-| POST | `/account/authenticator/confirm` | `{"code"}` from the new app → `200 {"status":"authenticator_replaced"}`; ends the other sessions and every remembered device |
 | GET | `/account/time-tracking` | with a session → `200 {"checkInsEnabled","checkInIntervalMinutes","firstCheckInMinutes","workingHoursStart","workingHoursEnd","trackedCategoryId","calendarTimeZone","planningHours"}`; `calendarTimeZone` is `null` while the calendar follows the device, and `planningHours` is `null` while planning follows working hours, otherwise seven days, Monday first, each `null` (off) or `{"start","end"}` |
 | PATCH | `/account/time-tracking` | any of those fields → `200` with the saved settings; `"calendarTimeZone": null` goes back to the device zone and `"planningHours": null` back to working hours; `422` for check-ins outside 5–240 minutes, a time not like `09:30` or an unknown time zone; `404` for an unknown category |
 | GET | `/account/notifications` | with a session → `200 {"applicationServerKey","checkIns","scheduleRuns","blocksStarting","quietOutsideWorkingHours","devices":[{"id","deviceName","createdAt","lastDeliveredAt"}]}` |
@@ -180,24 +154,10 @@ The password, code, email-link and account-security routes below stay only until
 | POST | `/push-devices` | `{"endpoint","keys":{"p256dh","auth"},"deviceName","timeZone"}` from the browser's push subscription → `201` with the device, `200` when this endpoint was already registered; `422` for an endpoint outside Apple, Google, Mozilla and Microsoft's push services; `409` past 10 devices |
 | DELETE | `/push-devices/{id}` | → `200 {"status":"deleted"}`; `404` for someone else's device |
 | POST | `/push-devices/{id}/test` | `{}` → `200 {"status":"sent"}` after the push service accepts a test notification; `410` when it no longer knows the device (which is removed), `502` when it refuses; `429` after 5 an hour per device |
-| POST | `/account/delete` | `{"password","code","confirmation":"delete my account"}` → `200 {"status":"account_deleted"}`; deletes everything the account owns |
-| POST | `/account/email/confirm` | `{"token"}`, no session needed → `200 {"status":"email_changed"}`; `422` for a used or expired link |
 
 Every error comes back as `{ "error": "<safe message>" }`.
 
-### Invites
-
-Sign-up needs an invite code while DaiBX is invite-only. Create one with the `invite` CLI, which connects as the restricted `invite_operator` database role: it can add and read invites, and nothing else.
-
-1. Once per database, give the role a password as the database owner (in Supabase, the SQL editor):
-   ```sql
-   ALTER ROLE invite_operator WITH PASSWORD 'a long random password';
-   ```
-2. Create a code with that role's connection string. On Supabase, use the session pooler address with the user `invite_operator.<project-ref>`:
-   ```sh
-   INVITE_DATABASE_URL='postgresql://invite_operator.<project-ref>:<password>@<pooler-host>:5432/postgres' cargo run --bin invite -- create
-   ```
-   It prints a code like `K7QM-2XRD-9FTB-0011`, valid for one sign-up within 7 days. Only its SHA-256 is stored, so this is the only time it's shown.
+### Request rules
 
 Every request except `GET /health` must carry `x-daibx-origin-secret` with the value of `ORIGIN_SECRET` (at least 32 characters), or the API answers `403`. The web app's proxy adds it, so the API can't be called directly and the client IP it forwards can be trusted. Each environment has its own value, shared with its web deployment.
 
@@ -210,8 +170,6 @@ Every request that changes something (anything but GET, HEAD and OPTIONS) must c
 
 The API sends no CORS headers: the browser reaches it through the web app's `/backend` proxy, on the same origin.
 
-New passwords are checked against Have I Been Pwned's range API (only the first 5 characters of the password's SHA-1 leave the server). `HIBP_API_BASE_URL` overrides the default `https://api.pwnedpasswords.com`, which tests use to point at a local fake. If the service is slow or down, the check is skipped and logged, and the local rules still apply.
-
 ### Security and privacy
 
 - [`docs/security/asvs-l2.md`](docs/security/asvs-l2.md) maps every OWASP ASVS 5.0 Level 2 authentication and session requirement to where it's met, and lists the tests behind every endpoint.
@@ -220,8 +178,8 @@ New passwords are checked against Have I Been Pwned's range API (only the first 
 ### Releases and housekeeping
 
 - Pushing to a `release/*` branch deploys the dev Lambda once CI passes. Pushing a `v1.*` tag deploys prod, once CI passes on the tagged commit. Each environment has its own Supabase project, Lambda, deploy role and secrets.
-- Card schedules and idle-card archiving run in a second Lambda, `daibx-scheduler`, which EventBridge Scheduler calls every minute; each call runs the due schedules, archives the cards left idle past their column's length, sends any queued sign-in alerts, then sends the notifications that came due in the last five minutes (check-ins, schedule runs and planned blocks starting) to every device that turned them on. The deploys upload it next to the API. [`docs/scheduler-setup.md`](docs/scheduler-setup.md) has the one-time setup per environment. Locally, run it with `cargo lambda watch --bin daibx-scheduler --env-file .env` and call it with `cargo lambda invoke daibx-scheduler --data-ascii '{}'`.
-- Expired sessions, tokens, challenges and old security events are deleted daily by `purge_expired_auth_data()`. Schedule it once per Supabase project by running `ops/schedule-purge.sql` as the database owner (in the SQL editor, or with `psql`). Re-running it replaces the schedule. `ops/check-purge.sql` shows the job and its last runs.
+- Card schedules and idle-card archiving run in a second Lambda, `daibx-scheduler`, which EventBridge Scheduler calls every minute; each call runs the due schedules, archives the cards left idle past their column's length, then sends the notifications that came due in the last five minutes (check-ins, schedule runs and planned blocks starting) to every device that turned them on. The deploys upload it next to the API. [`docs/scheduler-setup.md`](docs/scheduler-setup.md) has the one-time setup per environment. Locally, run it with `cargo lambda watch --bin daibx-scheduler --env-file .env` and call it with `cargo lambda invoke daibx-scheduler --data-ascii '{}'`.
+- Expired sessions, tokens, sign-in requests and old security events are deleted daily by `purge_expired_auth_data()`. Schedule it once per Supabase project by running `ops/schedule-purge.sql` as the database owner (in the SQL editor, or with `psql`). Re-running it replaces the schedule. `ops/check-purge.sql` shows the job and its last runs.
 - To end someone's sessions as the operator, run `psql "$DATABASE_URL" -v account_email='person@example.com' -f ops/end-account-sessions.sql`. `ops/end-all-sessions.sql` ends everyone's.
 
 Before committing, run the same checks as CI:

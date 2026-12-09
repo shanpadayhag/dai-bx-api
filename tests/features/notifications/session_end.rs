@@ -3,25 +3,13 @@ use daibx_api::features::security_log::entities::security_event::SecurityEventTy
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
+use crate::accounts_support::{BACKCHANNEL_LOGOUT_EVENT, FakeAccounts};
+use crate::auth::backchannel::post_logout_token;
 use crate::notifications::devices::device_body;
 use crate::support::{
-    STRONG_PASSWORD, SignedInPerson, build_test_app, get_with_cookies, next_totp_code,
-    post_json_with_cookies, recorded_event_types, response_json, session_cookie_header,
-    set_cookie_headers, sign_in_to_code_step, sign_up_with_authenticator, verify_code,
+    build_test_app, get_with_cookies, post_json_with_cookies, recorded_event_types, response_json,
+    sign_in_elsewhere, sign_in_new_person,
 };
-
-async fn sign_in_elsewhere(db_pool: &PgPool, signed_in_person: &SignedInPerson) -> String {
-    let challenge_cookie = sign_in_to_code_step(db_pool, &signed_in_person.email).await;
-    let verify_response = verify_code(
-        db_pool,
-        &challenge_cookie,
-        &next_totp_code(&signed_in_person.totp_secret),
-        false,
-    )
-    .await;
-    assert_eq!(verify_response.status(), StatusCode::OK);
-    session_cookie_header(&set_cookie_headers(&verify_response))
-}
 
 async fn register_from(db_pool: &PgPool, session_cookies: &str, endpoint_suffix: &str) {
     let response = post_json_with_cookies(
@@ -66,7 +54,7 @@ async fn post_from(
 
 #[sqlx::test]
 async fn signing_out_removes_only_the_devices_of_that_session(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let other_session_cookies = sign_in_elsewhere(&db_pool, &signed_in_person).await;
     register_from(&db_pool, &signed_in_person.session_cookies, "laptop").await;
     register_from(&db_pool, &other_session_cookies, "phone").await;
@@ -92,17 +80,22 @@ async fn signing_out_removes_only_the_devices_of_that_session(db_pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn ending_all_sessions_removes_every_device(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+async fn signing_out_everywhere_in_accounts_removes_every_device(db_pool: PgPool) {
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let other_session_cookies = sign_in_elsewhere(&db_pool, &signed_in_person).await;
     register_from(&db_pool, &signed_in_person.session_cookies, "laptop").await;
     register_from(&db_pool, &other_session_cookies, "phone").await;
+    let fake_accounts = FakeAccounts::start().await;
 
-    let end_all_status = post_from(
+    let logout_response = post_logout_token(
         &db_pool,
-        "/account/sessions/end-all",
-        json!({ "password": STRONG_PASSWORD }),
-        &signed_in_person.session_cookies,
+        &fake_accounts,
+        &fake_accounts.logout_token(
+            &signed_in_person.accounts_person,
+            "message-1",
+            BACKCHANNEL_LOGOUT_EVENT,
+            None,
+        ),
     )
     .await;
     let remaining_device_count: i64 = sqlx::query_scalar("SELECT count(*) FROM push_devices")
@@ -110,31 +103,6 @@ async fn ending_all_sessions_removes_every_device(db_pool: PgPool) {
         .await
         .expect("device count should succeed");
 
-    assert_eq!(end_all_status, StatusCode::OK);
+    assert_eq!(logout_response.status(), StatusCode::OK);
     assert_eq!(remaining_device_count, 0);
-}
-
-#[sqlx::test]
-async fn a_password_change_keeps_the_device_it_was_made_on(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
-    let other_session_cookies = sign_in_elsewhere(&db_pool, &signed_in_person).await;
-    register_from(&db_pool, &signed_in_person.session_cookies, "laptop").await;
-    register_from(&db_pool, &other_session_cookies, "phone").await;
-
-    let change_status = post_from(
-        &db_pool,
-        "/account/password",
-        json!({
-            "currentPassword": STRONG_PASSWORD,
-            "newPassword": "amber kettle hums beneath nine slow bridges",
-        }),
-        &signed_in_person.session_cookies,
-    )
-    .await;
-
-    assert_eq!(change_status, StatusCode::OK);
-    assert_eq!(
-        listed_device_count(&db_pool, &signed_in_person.session_cookies).await,
-        1
-    );
 }

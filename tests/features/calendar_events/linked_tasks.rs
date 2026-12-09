@@ -9,7 +9,7 @@ use crate::card_schedules::create::{board_with_review_card, create_schedule, mer
 use crate::card_schedules::reads::calendar_week;
 use crate::support::{
     SignedInPerson, build_test_app, delete_with_cookies, patch_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    sign_in_new_person,
 };
 use crate::task_groups::unchecks::{tick_before_the_last_uncheck, uncheck_every_midnight};
 use crate::tasks::completion::set_task_done;
@@ -73,7 +73,7 @@ async fn listed_event(db_pool: &PgPool, signed_in_person: &SignedInPerson) -> Va
 
 #[sqlx::test]
 async fn creates_a_planned_event_linked_to_a_task(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let linkable_tasks = linkable_tasks(&db_pool, &signed_in_person).await;
 
     let response = post_event(
@@ -110,7 +110,7 @@ async fn creates_a_planned_event_linked_to_a_task(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn links_changes_and_clears_a_task_on_a_planned_event(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let linkable_tasks = linkable_tasks(&db_pool, &signed_in_person).await;
     let planned_event_id = planned_block(&db_pool, &signed_in_person).await;
 
@@ -159,8 +159,8 @@ async fn links_changes_and_clears_a_task_on_a_planned_event(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_subtask_and_another_person_s_task(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let other_tasks = linkable_tasks(&db_pool, &other_person).await;
     let linkable_tasks = linkable_tasks(&db_pool, &signed_in_person).await;
     let planned_event_id = planned_block(&db_pool, &signed_in_person).await;
@@ -190,7 +190,7 @@ async fn refuses_a_subtask_and_another_person_s_task(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_task_on_a_repeating_event_or_a_schedule_block(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let linkable_tasks = linkable_tasks(&db_pool, &signed_in_person).await;
     let series_response = post_event(
         &db_pool,
@@ -238,7 +238,7 @@ async fn refuses_a_task_on_a_repeating_event_or_a_schedule_block(db_pool: PgPool
 
 #[sqlx::test]
 async fn is_done_follows_the_task_and_its_group_s_uncheck(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let linkable_tasks = linkable_tasks(&db_pool, &signed_in_person).await;
     let planned_event_id = planned_block(&db_pool, &signed_in_person).await;
     patch_event(
@@ -269,7 +269,7 @@ async fn is_done_follows_the_task_and_its_group_s_uncheck(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn deleting_the_task_leaves_a_plain_planned_event(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let linkable_tasks = linkable_tasks(&db_pool, &signed_in_person).await;
     let planned_event_id = planned_block(&db_pool, &signed_in_person).await;
     patch_event(
@@ -295,7 +295,7 @@ async fn deleting_the_task_leaves_a_plain_planned_event(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn rename_all_renames_linked_planned_events_too(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let linkable_tasks = linkable_tasks(&db_pool, &signed_in_person).await;
     let planned_event_id = planned_block(&db_pool, &signed_in_person).await;
     patch_event(

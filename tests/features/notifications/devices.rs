@@ -6,7 +6,7 @@ use sqlx::PgPool;
 
 use crate::support::{
     SignedInPerson, build_test_app, delete_with_cookies, get_with_cookies, post_json,
-    post_json_with_cookies, recorded_event_types, response_json, sign_up_with_authenticator,
+    post_json_with_cookies, recorded_event_types, response_json, sign_in_new_person,
 };
 
 pub const SAMPLE_P256DH: &str =
@@ -67,7 +67,7 @@ pub async fn listed_device_ids(db_pool: &PgPool, signed_in_person: &SignedInPers
 
 #[sqlx::test]
 async fn registering_a_device_returns_201_and_lists_it(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let response = register_device(&db_pool, &signed_in_person, device_body("phone")).await;
 
@@ -88,7 +88,7 @@ async fn registering_a_device_returns_201_and_lists_it(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn registering_the_same_endpoint_again_returns_200_and_keeps_one_device(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let device_id = register_device_id(&db_pool, &signed_in_person, "phone").await;
     let mut renamed_body = device_body("phone");
     renamed_body["deviceName"] = json!("iPad · Safari");
@@ -107,8 +107,8 @@ async fn registering_the_same_endpoint_again_returns_200_and_keeps_one_device(db
 
 #[sqlx::test]
 async fn an_endpoint_registered_by_another_account_moves_to_the_new_one(db_pool: PgPool) {
-    let first_person = sign_up_with_authenticator(&db_pool).await;
-    let second_person = sign_up_with_authenticator(&db_pool).await;
+    let first_person = sign_in_new_person(&db_pool).await;
+    let second_person = sign_in_new_person(&db_pool).await;
     register_device_id(&db_pool, &first_person, "shared-browser").await;
 
     let response = register_device(&db_pool, &second_person, device_body("shared-browser")).await;
@@ -125,7 +125,7 @@ async fn an_endpoint_registered_by_another_account_moves_to_the_new_one(db_pool:
 
 #[sqlx::test]
 async fn an_eleventh_device_returns_409(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     for device_number in 0..10 {
         register_device_id(
             &db_pool,
@@ -146,7 +146,7 @@ async fn an_eleventh_device_returns_409(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn each_invalid_field_returns_422_at_its_path(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     for (field_path, field_value, error_path) in [
         ("endpoint", json!("https://evil.example/push"), "endpoint"),
@@ -197,7 +197,7 @@ async fn registering_without_a_session_returns_401(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn removing_a_device_returns_200_and_stops_listing_it(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let device_id = register_device_id(&db_pool, &signed_in_person, "phone").await;
 
     let response = delete_with_cookies(
@@ -223,8 +223,8 @@ async fn removing_a_device_returns_200_and_stops_listing_it(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn removing_another_persons_device_returns_404_and_keeps_it(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let device_id = register_device_id(&db_pool, &owner, "phone").await;
 
     for removed_path in [

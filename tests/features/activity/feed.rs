@@ -43,7 +43,7 @@ mod tests {
     use sqlx::PgPool;
 
     use super::*;
-    use crate::support::{delete_with_cookies, get, sign_up_with_authenticator};
+    use crate::support::{delete_with_cookies, get, sign_in_new_person};
     use crate::tasks::completion::set_task_done;
     use crate::tracking::start::add_top_level_task;
 
@@ -66,7 +66,7 @@ mod tests {
 
     #[sqlx::test]
     async fn get_activity_returns_200_newest_first_with_no_next_cursor(db_pool: PgPool) {
-        let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+        let signed_in_person = sign_in_new_person(&db_pool).await;
         tick_three_tasks(&db_pool, &signed_in_person).await;
 
         let response = get_activity(&db_pool, &signed_in_person, "").await;
@@ -87,7 +87,7 @@ mod tests {
 
     #[sqlx::test]
     async fn get_activity_pages_with_the_next_cursor(db_pool: PgPool) {
-        let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+        let signed_in_person = sign_in_new_person(&db_pool).await;
         tick_three_tasks(&db_pool, &signed_in_person).await;
 
         let first_page =
@@ -116,7 +116,7 @@ mod tests {
 
     #[sqlx::test]
     async fn get_activity_keeps_only_entries_since_the_given_instant(db_pool: PgPool) {
-        let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+        let signed_in_person = sign_in_new_person(&db_pool).await;
         tick_three_tasks(&db_pool, &signed_in_person).await;
         let future_since = UtcInstant::now().plus_minutes(5).to_iso_text();
 
@@ -135,7 +135,7 @@ mod tests {
 
     #[sqlx::test]
     async fn get_activity_refuses_a_bad_limit_cursor_or_since_with_422(db_pool: PgPool) {
-        let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+        let signed_in_person = sign_in_new_person(&db_pool).await;
 
         for query_text in [
             "?limit=0",
@@ -161,8 +161,8 @@ mod tests {
 
     #[sqlx::test]
     async fn get_activity_never_shows_another_persons_entries(db_pool: PgPool) {
-        let signed_in_person = sign_up_with_authenticator(&db_pool).await;
-        let other_person = sign_up_with_authenticator(&db_pool).await;
+        let signed_in_person = sign_in_new_person(&db_pool).await;
+        let other_person = sign_in_new_person(&db_pool).await;
         tick_three_tasks(&db_pool, &other_person).await;
 
         assert!(list_entries(&db_pool, &signed_in_person).await.is_empty());
@@ -170,7 +170,7 @@ mod tests {
 
     #[sqlx::test]
     async fn a_deleted_task_keeps_its_entry_without_the_link(db_pool: PgPool) {
-        let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+        let signed_in_person = sign_in_new_person(&db_pool).await;
         let task_ids = tick_three_tasks(&db_pool, &signed_in_person).await;
 
         let response = delete_with_cookies(

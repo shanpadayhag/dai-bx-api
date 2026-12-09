@@ -9,7 +9,7 @@ use crate::board_properties::create::{
 use crate::boards::create::board_id;
 use crate::cards::create::{add_card, card, card_id};
 use crate::support::{
-    SignedInPerson, build_test_app, delete_with_cookies, response_json, sign_up_with_authenticator,
+    SignedInPerson, build_test_app, delete_with_cookies, response_json, sign_in_new_person,
 };
 
 async fn board_with_valued_cards(
@@ -89,7 +89,7 @@ async fn delete_and_read(
 
 #[sqlx::test]
 async fn deleting_a_property_clears_it_from_every_card(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_valued_cards(&db_pool, &signed_in_person).await;
 
     let updated_board = delete_and_read(
@@ -109,7 +109,7 @@ async fn deleting_a_property_clears_it_from_every_card(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn deleting_an_option_clears_only_the_cards_using_it(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_valued_cards(&db_pool, &signed_in_person).await;
 
     let updated_board = delete_and_read(
@@ -138,7 +138,7 @@ async fn deleting_an_option_clears_only_the_cards_using_it(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_to_delete_a_choice_s_last_option(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_size_and_link(&db_pool, &signed_in_person).await;
     delete_and_read(
         &db_pool,
@@ -170,8 +170,8 @@ async fn refuses_to_delete_a_choice_s_last_option(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_or_an_already_deleted_property(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let board = board_with_size_and_link(&db_pool, &owner).await;
     let link_path = format!("/properties/{}", property_id(&board, "Link"));
     let small_path = format!("/options/{}", option_id(&board, "Size", "Small"));

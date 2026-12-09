@@ -3,13 +3,12 @@ use sqlx::PgPool;
 
 use crate::cards::create::{board_with_cards, card_id, card_titles_by_list};
 use crate::support::{
-    build_test_app, delete_with_cookies, get_with_cookies, response_json,
-    sign_up_with_authenticator,
+    build_test_app, delete_with_cookies, get_with_cookies, response_json, sign_in_new_person,
 };
 
 #[sqlx::test]
 async fn deletes_a_card_and_closes_the_gap_it_leaves(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(
         &db_pool,
         &signed_in_person,
@@ -41,8 +40,8 @@ async fn deletes_a_card_and_closes_the_gap_it_leaves(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_or_an_already_deleted_card(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(&db_pool, &owner, &[("Backlog", &["A"])]).await;
     let card_path = format!("/cards/{}", card_id(&board, "A"));
 

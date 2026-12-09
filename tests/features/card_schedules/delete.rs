@@ -6,14 +6,12 @@ use crate::card_schedules::create::{
     board_with_review_card, create_schedule, once_at, schedule_id, weekly_review,
 };
 use crate::card_schedules::reads::calendar_week;
-use crate::support::{
-    build_test_app, delete_with_cookies, response_json, sign_up_with_authenticator,
-};
+use crate::support::{build_test_app, delete_with_cookies, response_json, sign_in_new_person};
 
 #[sqlx::test]
 async fn deletes_a_schedule_and_its_blocks_ahead(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let scheduled_card = board_with_review_card(&db_pool, &signed_in_person).await;
     let blocked_schedule = create_schedule(
         &db_pool,

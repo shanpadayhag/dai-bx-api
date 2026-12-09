@@ -17,8 +17,7 @@ use crate::card_schedules::create::{
 use crate::categories::update::find_category_id;
 use crate::notifications::devices::register_device_id;
 use crate::support::{
-    STRONG_PASSWORD, SignedInPerson, build_test_app, post_json_with_cookies, response_json, send,
-    sign_up_with_authenticator,
+    SignedInPerson, build_test_app, post_json_with_cookies, response_json, send, sign_in_new_person,
 };
 use crate::tracking::finish::minutes_from_now;
 use crate::tracking::start::{add_top_level_task, start_task};
@@ -26,14 +25,7 @@ use crate::tracking::start::{add_top_level_task, start_task};
 const SERIES_FIRST_START: &str = "2026-11-09T09:00:00.000Z";
 const TABLES_OUTSIDE_THE_SNAPSHOT: &[&str] = &[
     "_sqlx_migrations",
-    "auth_challenges",
     "auth_throttles",
-    "email_tokens",
-    "invites",
-    "known_browsers",
-    "pending_sign_in_alerts",
-    "recovery_codes",
-    "remembered_devices",
     "security_events",
     "session_tokens",
     "sessions",
@@ -110,17 +102,7 @@ fn owned_with(method: Method, path: &'static str, request_body: RequestBody) -> 
 fn app_routes() -> Vec<AppRoute> {
     vec![
         public(Method::GET, "/health"),
-        public(Method::POST, "/auth/sign-up"),
-        public(Method::POST, "/auth/verify-email"),
-        public(Method::POST, "/auth/verify-email/resend"),
-        public(Method::GET, "/auth/mfa/setup"),
-        public(Method::POST, "/auth/mfa/setup/confirm"),
-        public(Method::POST, "/auth/sign-in"),
-        public(Method::POST, "/auth/mfa/verify"),
         public(Method::POST, "/auth/refresh"),
-        public(Method::POST, "/auth/password-reset"),
-        public(Method::POST, "/auth/password-reset/complete"),
-        public(Method::POST, "/account/email/confirm"),
         public(Method::GET, "/auth/sign-in/start"),
         public(Method::GET, "/auth/callback"),
         public(Method::POST, "/auth/backchannel"),
@@ -128,20 +110,11 @@ fn app_routes() -> Vec<AppRoute> {
         any_session(Method::GET, "/auth/session"),
         any_session(Method::GET, "/account"),
         any_session(Method::PATCH, "/account"),
-        any_session(Method::POST, "/account/password"),
-        any_session(Method::POST, "/account/email"),
-        any_session(Method::POST, "/account/recovery-codes"),
-        any_session(Method::POST, "/account/authenticator"),
-        any_session(Method::POST, "/account/authenticator/confirm"),
-        any_session(Method::GET, "/account/sessions"),
-        any_session(Method::POST, "/account/sessions/end"),
-        any_session(Method::POST, "/account/sessions/end-all"),
         any_session(Method::GET, "/account/time-tracking"),
         any_session(Method::PATCH, "/account/time-tracking"),
         any_session(Method::GET, "/account/notifications"),
         any_session(Method::PATCH, "/account/notifications"),
         any_session(Method::POST, "/push-devices"),
-        any_session(Method::POST, "/account/delete"),
         any_session(Method::GET, "/activity"),
         any_session(Method::GET, "/today/up-next"),
         any_session(Method::GET, "/search"),
@@ -574,7 +547,7 @@ fn the_table_lists_every_route_in_the_app() {
 
 #[sqlx::test]
 async fn every_signed_in_route_refuses_a_request_without_a_session(db_pool: PgPool) {
-    let record_owner = sign_up_with_authenticator(&db_pool).await;
+    let record_owner = sign_in_new_person(&db_pool).await;
     let owner_records = create_account_records(&db_pool, &record_owner).await;
     let data_before = snapshot_user_data(&db_pool).await;
 
@@ -605,8 +578,8 @@ async fn every_signed_in_route_refuses_a_request_without_a_session(db_pool: PgPo
 
 #[sqlx::test]
 async fn every_owned_route_refuses_another_account_and_changes_nothing(db_pool: PgPool) {
-    let record_owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let record_owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let owner_records = create_account_records(&db_pool, &record_owner).await;
     let data_before = snapshot_user_data(&db_pool).await;
 
@@ -642,8 +615,8 @@ async fn every_owned_route_refuses_another_account_and_changes_nothing(db_pool: 
 
 #[sqlx::test]
 async fn an_own_record_cannot_point_at_another_accounts_records(db_pool: PgPool) {
-    let record_owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let record_owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let owner_records = create_account_records(&db_pool, &record_owner).await;
     let own_records = create_account_records(&db_pool, &other_person).await;
     let data_before = snapshot_user_data(&db_pool).await;
@@ -747,35 +720,4 @@ async fn an_own_record_cannot_point_at_another_accounts_records(db_pool: PgPool)
             "{request_method} {request_path} changed data"
         );
     }
-}
-
-#[sqlx::test]
-async fn another_accounts_session_cannot_be_ended(db_pool: PgPool) {
-    let record_owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
-    let active_session_sql = "SELECT sessions.id
-         FROM sessions JOIN users ON users.id = sessions.user_id
-         WHERE users.email = $1 AND sessions.revoked_at IS NULL";
-    let owner_session_id: uuid::Uuid = sqlx::query_scalar(active_session_sql)
-        .bind(&record_owner.email)
-        .fetch_one(&db_pool)
-        .await
-        .expect("the owner should have a session");
-
-    let response = send_as(
-        build_test_app(db_pool.clone()),
-        Method::POST,
-        "/account/sessions/end",
-        &json!({ "sessionId": owner_session_id.to_string(), "password": STRONG_PASSWORD }),
-        &other_person.session_cookies,
-    )
-    .await;
-
-    assert!(response.status().is_client_error());
-    let still_active_session_id: uuid::Uuid = sqlx::query_scalar(active_session_sql)
-        .bind(&record_owner.email)
-        .fetch_one(&db_pool)
-        .await
-        .expect("the owner's session should still be active");
-    assert_eq!(still_active_session_id, owner_session_id);
 }

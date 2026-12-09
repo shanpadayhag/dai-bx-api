@@ -8,7 +8,7 @@ use crate::calendar_events::list::list_events;
 use crate::card_schedules::create::{board_with_review_card, create_schedule, merged, once_at};
 use crate::support::{
     SignedInPerson, build_test_app, patch_json_with_cookies, post_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    sign_in_new_person,
 };
 use crate::tasks::completion::set_task_done;
 use crate::tasks::create::{add_task, create_group_id, task_id_named};
@@ -39,7 +39,7 @@ pub async fn propose(
 }
 
 pub async fn planning_person(db_pool: &PgPool) -> SignedInPerson {
-    let signed_in_person = sign_up_with_authenticator(db_pool).await;
+    let signed_in_person = sign_in_new_person(db_pool).await;
     let whole_day = json!({ "start": "00:00", "end": "23:59" });
     let response = patch_time_tracking(
         db_pool,

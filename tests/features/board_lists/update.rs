@@ -3,13 +3,11 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use crate::board_lists::create::{board_with_lists, list_id, list_places, places};
-use crate::support::{
-    build_test_app, patch_json_with_cookies, response_json, sign_up_with_authenticator,
-};
+use crate::support::{build_test_app, patch_json_with_cookies, response_json, sign_in_new_person};
 
 #[sqlx::test]
 async fn renames_a_list_and_returns_the_board(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_lists(&db_pool, &signed_in_person, &["Backlog", "Doing"]).await;
 
     let response = patch_json_with_cookies(
@@ -29,7 +27,7 @@ async fn renames_a_list_and_returns_the_board(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_new_list_name_that_is_empty_or_too_long(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_lists(&db_pool, &signed_in_person, &["Backlog"]).await;
 
     for rejected_name in ["", &"a".repeat(101)] {
@@ -47,8 +45,8 @@ async fn refuses_a_new_list_name_that_is_empty_or_too_long(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_list_or_a_malformed_id(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let board = board_with_lists(&db_pool, &owner, &["Backlog"]).await;
 
     for (list_path, cookie_header) in [
@@ -95,7 +93,7 @@ fn archive_after_of(board: &serde_json::Value, list_name: &str) -> serde_json::V
 
 #[sqlx::test]
 async fn sets_changes_and_clears_a_list_s_archive_after(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_lists(&db_pool, &signed_in_person, &["Backlog", "Done"]).await;
     let done_list_id = list_id(&board, "Done").to_owned();
     assert_eq!(archive_after_of(&board, "Done"), json!(null));
@@ -118,7 +116,7 @@ async fn sets_changes_and_clears_a_list_s_archive_after(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refuses_a_bad_archive_after_with_the_hint(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_lists(&db_pool, &signed_in_person, &["Done"]).await;
 
     for rejected_length in ["", "0d", "3x", "2d 1d", "13m", "soon"] {
@@ -140,8 +138,8 @@ async fn refuses_a_bad_archive_after_with_the_hint(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_not_found_for_someone_else_s_archive_after(db_pool: PgPool) {
-    let owner = sign_up_with_authenticator(&db_pool).await;
-    let other_person = sign_up_with_authenticator(&db_pool).await;
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
     let board = board_with_lists(&db_pool, &owner, &["Done"]).await;
 
     let response = patch_archive_after(

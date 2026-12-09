@@ -8,9 +8,7 @@ use sqlx::PgPool;
 use crate::calendar_events::create::event_id;
 use crate::planning::accept::{block, post_accept};
 use crate::planning::proposal::{group_with_tasks, planning_person};
-use crate::support::{
-    SignedInPerson, build_test_app, response_json, send, sign_up_with_authenticator,
-};
+use crate::support::{SignedInPerson, build_test_app, response_json, send, sign_in_new_person};
 use crate::task_groups::create::create_group;
 use crate::tasks::completion::set_task_done;
 use crate::tasks::create::{add_task, task_id_named};
@@ -266,7 +264,7 @@ async fn counts_a_tick_from_before_the_last_uncheck_as_open(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn refreshes_at_the_next_midnight_in_the_device_zone_without_a_stored_zone(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
 
     let up_next = get_up_next(&db_pool, &signed_in_person, Some("Asia/Manila")).await;
 

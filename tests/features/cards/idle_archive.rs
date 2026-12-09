@@ -12,7 +12,7 @@ use crate::cards::create::{board_with_cards, card_id};
 use crate::cards::history::{move_shapes, read_history};
 use crate::support::{
     SignedInPerson, build_test_app, patch_json_with_cookies, production_sized_pool,
-    sign_up_with_authenticator,
+    sign_in_new_person,
 };
 use crate::tracking::start::start_card;
 
@@ -63,7 +63,7 @@ async fn is_archived(db_pool: &PgPool, signed_in_person: &SignedInPerson, card_i
 
 #[sqlx::test]
 async fn archives_a_card_a_calendar_month_after_it_last_moved(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(&db_pool, &signed_in_person, &[("Done", &["Release"])]).await;
     let release_card_id = card_id(&board, "Release").to_owned();
     set_archive_after(&db_pool, &signed_in_person, list_id(&board, "Done"), "1m").await;
@@ -89,7 +89,7 @@ async fn archives_a_card_a_calendar_month_after_it_last_moved(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn skips_a_running_card_and_a_column_without_a_length(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(
         &db_pool,
         &signed_in_person,
@@ -112,7 +112,7 @@ async fn skips_a_running_card_and_a_column_without_a_length(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn a_shortened_length_archives_cards_past_it_on_the_next_call(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(&db_pool, &signed_in_person, &[("Done", &["Release"])]).await;
     let release_card_id = card_id(&board, "Release").to_owned();
     let done_list_id = list_id(&board, "Done").to_owned();

@@ -8,9 +8,7 @@ use crate::boards::create::board_id;
 use crate::calendar_events::create::event_id;
 use crate::calendar_events::list::list_events;
 use crate::cards::create::{board_with_cards, card_id};
-use crate::support::{
-    SignedInPerson, build_test_app, delete_with_cookies, sign_up_with_authenticator,
-};
+use crate::support::{SignedInPerson, build_test_app, delete_with_cookies, sign_in_new_person};
 use crate::tasks::completion::set_task_done;
 use crate::tasks::create::{add_task, task_id_named};
 use crate::tasks::moving::move_task;
@@ -62,7 +60,7 @@ async fn running_ids(db_pool: &PgPool, signed_in_person: &SignedInPerson) -> Vec
 
 #[sqlx::test]
 async fn completing_a_running_task_closes_its_event_at_now(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
     let (other_task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Review").await;
     let running_item = start_task(&db_pool, &signed_in_person, &task_id).await;
@@ -82,7 +80,7 @@ async fn completing_a_running_task_closes_its_event_at_now(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn deleting_a_running_task_closes_its_event_and_drops_the_link(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
     let running_item = start_task(&db_pool, &signed_in_person, &task_id).await;
 
@@ -97,7 +95,7 @@ async fn deleting_a_running_task_closes_its_event_and_drops_the_link(db_pool: Pg
 
 #[sqlx::test]
 async fn deleting_a_group_closes_its_running_tasks_only(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, task_group_id) =
         add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
     let (other_task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Review").await;
@@ -123,7 +121,7 @@ async fn deleting_a_group_closes_its_running_tasks_only(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn deleting_a_running_card_closes_its_event_and_drops_the_link(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(
         &db_pool,
         &signed_in_person,
@@ -154,7 +152,7 @@ async fn deleting_a_running_card_closes_its_event_and_drops_the_link(db_pool: Pg
 
 #[sqlx::test]
 async fn deleting_a_list_closes_its_running_cards_only(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(
         &db_pool,
         &signed_in_person,
@@ -192,7 +190,7 @@ async fn deleting_a_list_closes_its_running_cards_only(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn deleting_a_board_closes_its_running_cards_only(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let board = board_with_cards(
         &db_pool,
         &signed_in_person,
@@ -227,7 +225,7 @@ async fn deleting_a_board_closes_its_running_cards_only(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn moving_a_running_task_under_another_closes_its_event_at_now(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, task_group_id) =
         add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
     let group_tasks = add_task(&db_pool, &signed_in_person, &task_group_id, "Release", None).await;
@@ -257,7 +255,7 @@ async fn moving_a_running_task_under_another_closes_its_event_at_now(db_pool: Pg
 
 #[sqlx::test]
 async fn moving_a_running_task_to_another_top_level_spot_keeps_it_running(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, task_group_id) =
         add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
     add_task(&db_pool, &signed_in_person, &task_group_id, "Release", None).await;

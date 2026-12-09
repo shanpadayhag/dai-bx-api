@@ -5,14 +5,13 @@ use sqlx::PgPool;
 use crate::calendar_events::create::event_id;
 use crate::categories::update::find_category_id;
 use crate::support::{
-    build_test_app, delete_with_cookies, patch_json_with_cookies, response_json,
-    sign_up_with_authenticator,
+    build_test_app, delete_with_cookies, patch_json_with_cookies, response_json, sign_in_new_person,
 };
 use crate::tracking::start::{add_top_level_task, start_task};
 
 #[sqlx::test]
 async fn a_running_event_changes_its_category_but_not_its_name_or_times(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let studies_category_id = find_category_id(&db_pool, &signed_in_person, "Studies").await;
     let (task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
     let running_item = start_task(&db_pool, &signed_in_person, &task_id).await;
@@ -55,7 +54,7 @@ async fn a_running_event_changes_its_category_but_not_its_name_or_times(db_pool:
 
 #[sqlx::test]
 async fn a_running_event_can_not_be_deleted(db_pool: PgPool) {
-    let signed_in_person = sign_up_with_authenticator(&db_pool).await;
+    let signed_in_person = sign_in_new_person(&db_pool).await;
     let (task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Write the changelog").await;
     let running_item = start_task(&db_pool, &signed_in_person, &task_id).await;
 
