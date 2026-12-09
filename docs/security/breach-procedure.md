@@ -18,12 +18,13 @@ Stop the loss first. Each step is safe to take even if the breach later turns ou
 
 | What may be exposed | Do this |
 | --- | --- |
-| One account | End its sessions: `psql "$DATABASE_URL" --set=ON_ERROR_STOP=1 --set=account_email=<email> --file=ops/end-account-sessions.sql`. Ask the person to change their password and replace their authenticator. |
-| Many accounts, or unknown | End every session: `psql "$DATABASE_URL" --set=ON_ERROR_STOP=1 --file=ops/end-all-sessions.sql`. |
+| One account | End its Accounts sessions with Accounts' `ops/end-account-sessions.sql` (same `account_email` setting, run from the accounts repo), which also tells every app to sign the person out. Then end its DaiBX sessions directly: `psql "$DATABASE_URL" --set=ON_ERROR_STOP=1 --set=account_email=<email> --file=ops/end-account-sessions.sql`. Ask the person to change their password and replace their authenticator in Accounts. |
+| Many accounts, or unknown | End every Accounts session with Accounts' `ops/end-all-sessions.sql`, then every DaiBX session: `psql "$DATABASE_URL" --set=ON_ERROR_STOP=1 --file=ops/end-all-sessions.sql`. |
 | The website or Vercel account | Replace `ORIGIN_SECRET`: set the new value on Vercel Production and redeploy the web app, then set it on `daibx-api-prod`. Direct calls with the old value stop working at once. Expect a minute of failed requests between the two steps. |
 | The database password | Replace the `daibx_app` password in Supabase, then update `DATABASE_URL` on `daibx-api-prod` and `daibx-scheduler-prod`. Replace the `postgres` password too if it may have leaked, and update the GitHub `DATABASE_URL` secret used by migrations. |
-| The database and `TOTP_KEYS` together | Authenticator secrets can be decrypted. Add a new key to `TOTP_KEYS`, make it `TOTP_KEY_CURRENT`, and ask every person to replace their authenticator, because existing secrets stay readable with the old key. |
-| The mail account | Revoke the Gmail app password, create a new one, and set it on both prod Lambdas. Check the account's sent mail for messages DaiBX didn't send. |
+| The database and `TOTP_KEYS` together | Accounts' authenticator secrets live in the same database and, until Accounts has a key of its own (its deviation D5), open with the same `TOTP_KEYS`. Add a new key version on `accounts-api-prod`, `accounts-scheduler-prod` and `daibx-api-prod`, make it `TOTP_KEY_CURRENT` everywhere, and ask every person to replace their authenticator in Accounts, because existing secrets stay readable with the old key. |
+| The mail account | DaiBX sends no email; Accounts does. Revoke the Gmail app password, create a new one, and set it on `accounts-api-prod` and `accounts-scheduler-prod`. Check the account's sent mail for messages Accounts didn't send. |
+| DaiBX's client secret at Accounts | Run `operator client rotate-secret daibx` in the accounts repo, and set the new secret as `ACCOUNTS_CLIENT_SECRET` on `daibx-api-prod` within 24 hours, while the old one still works. |
 | AWS, GitHub or Supabase account | Change its password, remove unknown keys, sessions and members, and check that MFA is still on. Then do the rows above for every secret that account could read. |
 
 Run each `psql` command against production with the connection string from the password manager. Never paste a secret into a chat, an issue or a commit.
@@ -67,7 +68,7 @@ When unsure, report. A report that turns out unnecessary costs little, and a lat
 
 ### The people affected
 
-- **Within the same 72 hours**, email each affected person from the DaiBX mail account, using the template below.
+- **Within the same 72 hours**, email each affected person from the Gmail account Accounts sends from, using the template below.
 - If email may itself be compromised, also put a notice on `dai-bx.vercel.app`.
 - Never ask people for their password or a code in a notice. The template says so.
 
@@ -91,10 +92,10 @@ What we have done
 passwords and keys, and closed the gap that allowed it.>
 
 What you should do
-- Sign in at https://dai-bx.vercel.app and choose a new password.
+- Sign in at https://sp-account.vercel.app and choose a new password.
   If you used the same password anywhere else, change it there too.
-- <If authenticator secrets were affected: replace your authenticator in
-  Settings.>
+- <If authenticator secrets were affected: replace your authenticator on
+  the same page.>
 - Watch for emails or messages that use details from your DaiBX account.
 
 DaiBX will never ask you for your password, a sign-in code or a
