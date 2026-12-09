@@ -66,7 +66,7 @@ fn wall_clock_in(instant_value: &serde_json::Value, time_zone_name: &str) -> (i8
         .parse()
         .expect("the instant should parse");
     let zoned_instant =
-        instant.to_zoned(TimeZone::get(time_zone_name).expect("the zone should exist"));
+        instant.to_zoned_datetime(TimeZone::get(time_zone_name).expect("the zone should exist"));
     (zoned_instant.hour(), zoned_instant.minute())
 }
 

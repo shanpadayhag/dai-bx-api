@@ -93,7 +93,7 @@ fn wall_clock_in(instant_value: &Value, time_zone_name: &str) -> (i8, i8) {
         .parse()
         .expect("the instant should parse");
     let zoned_instant =
-        instant.to_zoned(TimeZone::get(time_zone_name).expect("the zone should exist"));
+        instant.to_zoned_datetime(TimeZone::get(time_zone_name).expect("the zone should exist"));
     (zoned_instant.hour(), zoned_instant.minute())
 }
 
@@ -183,7 +183,7 @@ async fn leaves_out_done_tasks_and_groups_not_due_now(db_pool: PgPool) {
     )
     .await;
     set_task_done(&db_pool, &signed_in_person, &open_group.task_ids[1], true).await;
-    let now = Timestamp::now().to_zoned(TimeZone::UTC);
+    let now = Timestamp::now().to_zoned_datetime(TimeZone::UTC);
     let window_start = format!("{:02}:00", (now.hour() + 2) % 24);
     let window_end = format!("{:02}:00", (now.hour() + 3) % 24);
     let later_group = create_group(
