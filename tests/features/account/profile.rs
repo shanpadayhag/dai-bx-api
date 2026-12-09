@@ -28,6 +28,7 @@ async fn get_account_returns_the_profile_and_settings(db_pool: PgPool) {
             "accentColor": "blue",
             "theme": "system",
             "security": { "recoveryCodesRemaining": 10, "activeSessionCount": 1 },
+            "manageUrl": "http://127.0.0.1:9/account",
         })
     );
 }
@@ -106,10 +107,11 @@ async fn patch_account_changes_the_name_accent_color_and_theme(db_pool: PgPool) 
     )
     .await;
     let mut reread_profile = response_json(reread_response).await;
-    reread_profile
+    let reread_fields = reread_profile
         .as_object_mut()
-        .expect("the account should be an object")
-        .remove("security");
+        .expect("the account should be an object");
+    reread_fields.remove("security");
+    reread_fields.remove("manageUrl");
     assert_eq!(reread_profile, expected_profile);
 }
 

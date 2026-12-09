@@ -3,9 +3,9 @@ use axum::routing::{get, post};
 
 use crate::core::state::AppState;
 use crate::features::auth::handlers::{
-    get_mfa_setup, get_session, post_mfa_setup_confirm, post_mfa_verify, post_password_reset,
-    post_password_reset_complete, post_refresh, post_resend_verification_email, post_sign_in,
-    post_sign_out, post_sign_up, post_verify_email,
+    get_callback, get_mfa_setup, get_session, get_sign_in_start, post_mfa_setup_confirm,
+    post_mfa_verify, post_password_reset, post_password_reset_complete, post_refresh,
+    post_resend_verification_email, post_sign_in, post_sign_out, post_sign_up, post_verify_email,
 };
 
 pub fn router() -> Router<AppState> {
@@ -34,4 +34,6 @@ pub fn router() -> Router<AppState> {
             post(post_password_reset_complete::post_password_reset_complete),
         )
         .route("/session", get(get_session::get_session))
+        .route("/sign-in/start", get(get_sign_in_start::get_sign_in_start))
+        .route("/callback", get(get_callback::get_callback))
 }

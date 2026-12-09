@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sessions\n             SET revoked_at = now(), revoked_reason = $3\n             WHERE user_id = $1 AND accounts_sid = $2 AND revoked_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "21f39547a17fdf3ce6efa101f634319014e31eb803115655976c66ab0fa89c7f"
+}

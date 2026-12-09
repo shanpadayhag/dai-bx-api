@@ -136,6 +136,19 @@ Then call it:
 curl http://localhost:9000/health
 ```
 
+### Signing in through Accounts
+
+People sign in with [Accounts](https://github.com/shanpadayhag/accounts), the shared sign-in service; DaiBX is one of its confidential OpenID Connect clients. To sign in locally, run Accounts on another port, register DaiBX there with its operator tool (`client create daibx` with the redirect URI `http://localhost:3000/backend/auth/callback`, the post-sign-out URI `http://localhost:3000/sign-in` and the back-channel URI `http://localhost:3000/backend/auth/backchannel`), and put its address, `daibx` and the printed secret in `ACCOUNTS_ISSUER`, `ACCOUNTS_CLIENT_ID` and `ACCOUNTS_CLIENT_SECRET`.
+
+| Method | Path | Answers |
+| --- | --- | --- |
+| GET | `/auth/sign-in/start` | `?next=` a path on this site → `302` to Accounts' authorize address, with PKCE, `state` and `nonce`, and a 10-minute `__Host-daibx_sign_in` cookie |
+| GET | `/auth/callback` | `?code&state&iss` from Accounts → swaps the code, checks the ID token, signs the person in and `302`s to the saved path; anything wrong `302`s to `/sign-in?error=sign_in_failed` and logs the reason |
+| POST | `/auth/backchannel` | form `logout_token` signed by Accounts → `200` once acted on (sign out one Accounts session, every session, or erase the person), also for a replay; `400` for a token that fails any check |
+| POST | `/auth/sign-out` | `{}` with a session → `200 {"redirect"}`: Accounts' end-session address, or `/sign-in` for a session from before the move |
+
+The password, code, email-link and account-security routes below stay only until the cleanup release removes them, for sessions started before the move.
+
 | Method | Path | Answers |
 | --- | --- | --- |
 | GET | `/health` | `200 {"status":"ok"}` when the database answers, `500 {"error":"internal server error"}` when it doesn't |
@@ -147,11 +160,10 @@ curl http://localhost:9000/health
 | POST | `/auth/sign-in` | `{"email","password"}` → `200 {"next":"enter_code"}` (or `set_up_authenticator`, `verify_email`, or `signed_in` on a remembered device); `401 {"error":"the email or password is incorrect"}` for any wrong pair; `429` after repeated failures |
 | POST | `/auth/mfa/verify` | `{"code","rememberDevice"}` with the challenge cookie; an authenticator code or a recovery code → `200 {"next":"signed_in"}` and the session cookies, plus `"remainingRecoveryCodes"` after a recovery code |
 | POST | `/auth/refresh` | `{}` with the refresh cookie → `200 {"status":"refreshed"}` and a new cookie pair; `401` when the session is over or the token was reused |
-| POST | `/auth/sign-out` | `{}` with a session → `200 {"status":"signed_out"}`; ends this session and keeps the remembered device |
 | POST | `/auth/password-reset` | `{"email"}` → `202 {"status":"reset_email_sent"}` whether or not the account exists; `429` after 3 an hour for one address, 10 an hour from one IP address, or 100 emails in 24 hours overall |
 | POST | `/auth/password-reset/complete` | `{"token","password"}` → `200 {"next":"enter_code"}` and a challenge cookie; every session and remembered device ends; `422` for a used, expired or refused password |
 | GET | `/auth/session` | with the access cookie → `200 {"user":{"name","email","accentColor","theme"}}`; `401` when signed out, idle 7 days, or 30 days after sign-in |
-| GET | `/account` | with a session → `200 {"name","email","accentColor","theme","security":{"recoveryCodesRemaining","activeSessionCount"}}` |
+| GET | `/account` | with a session → `200 {"name","email","accentColor","theme","security":{"recoveryCodesRemaining","activeSessionCount"},"manageUrl"}`, where `manageUrl` is the Accounts page for the rest |
 | PATCH | `/account` | any of `{"name","accentColor","theme"}` → `200` with the updated profile; `422` for an unknown color or theme |
 | POST | `/account/password` | `{"currentPassword","newPassword"}` → `200 {"status":"password_changed"}`; ends every other session; `422` for a wrong current password |
 | POST | `/account/email` | `{"password","code","newEmail"}` → `202 {"status":"confirmation_email_sent"}` and a link to the new address; `429` after 3 an hour for one address or 100 emails in 24 hours overall |
@@ -239,6 +251,7 @@ cargo sqlx prepare -- --all-targets
 - [x] Card triggers, move history, idle cards and the card archive
 - [x] Group schedules and repeat follow-ups
 - [x] Security catch-up: sign-in alerts, email limits and an ASVS Level 2 check of everything live
+- [x] Sign-in through Accounts, shared with Study Aid and Savings Tracker
 - [x] Automatic scheduling: task priority, due dates and plan-between windows, planning hours, plans proposed and accepted, and planned events linked to tasks
 - [x] Today and activity: an append-only activity log written by every start, finish, check-in, tick, card move, schedule run and accepted plan, and an Up next list of today's planned and due tasks
 - [x] Notifications: web push for check-ins, schedule runs and blocks starting, sent by the scheduler to each signed-in device, once per device, with quiet outside working hours

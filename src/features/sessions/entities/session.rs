@@ -72,6 +72,7 @@ pub enum RevokedReason {
     AuthenticatorReplaced,
     ReplacedBySignIn,
     EndedFromSettings,
+    EndedFromAccounts,
 }
 
 impl RevokedReason {
@@ -85,8 +86,14 @@ impl RevokedReason {
             RevokedReason::AuthenticatorReplaced => "authenticator_replaced",
             RevokedReason::ReplacedBySignIn => "replaced_by_sign_in",
             RevokedReason::EndedFromSettings => "ended_from_settings",
+            RevokedReason::EndedFromAccounts => "ended_from_accounts",
         }
     }
+}
+
+pub struct AccountsLink<'a> {
+    pub accounts_sid: Uuid,
+    pub id_token: &'a str,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::FromRow)]

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO backchannel_jtis (jti) VALUES ($1) ON CONFLICT (jti) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "60740c91bfc530c12c4dd590cd55138f1ec4255e11cc254c814fc65029f214a2"
+}

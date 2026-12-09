@@ -265,10 +265,12 @@ async fn sign_in_rehashes_a_password_stored_with_outdated_settings(db_pool: PgPo
         .await
         .expect("lookup should succeed")
         .expect("the account should exist");
-    assert_ne!(rehashed_user.password_hash, outdated_hash);
+    let rehashed_password_hash = rehashed_user
+        .password_hash
+        .expect("the account keeps a password");
+    assert_ne!(rehashed_password_hash, outdated_hash);
     assert!(
-        rehashed_user.password_hash.contains("m=19456,t=2,p=1"),
-        "{}",
-        rehashed_user.password_hash
+        rehashed_password_hash.contains("m=19456,t=2,p=1"),
+        "{rehashed_password_hash}"
     );
 }

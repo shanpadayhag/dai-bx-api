@@ -102,6 +102,11 @@ mod tests {
                 "0123456789abcdef0123456789abcdef",
             ))
             .expect("the test secret is long enough"),
+            accounts_settings: crate::core::config::accounts_settings::AccountsSettings {
+                issuer: String::from("http://127.0.0.1:9"),
+                client_id: String::from("daibx"),
+                client_secret: zeroize::Zeroizing::new(String::from("test-client-secret")),
+            },
             vapid_settings: crate::core::config::vapid_settings::VapidSettings::from_private_key(
                 "RS0WdYWWo1HajXg3NZR1olzCf31i-ZBGDkFyCs7j1jw",
                 String::from("https://dai-bx.vercel.app"),

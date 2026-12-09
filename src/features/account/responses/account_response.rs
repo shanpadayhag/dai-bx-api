@@ -11,6 +11,7 @@ pub struct AccountResponse {
     pub accent_color: AccentColor,
     pub theme: ThemeMode,
     pub security: AccountSecurityResponse,
+    pub manage_url: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -21,7 +22,11 @@ pub struct AccountSecurityResponse {
 }
 
 impl AccountResponse {
-    pub fn new(account_profile: AccountProfile, account_security: AccountSecurity) -> Self {
+    pub fn new(
+        account_profile: AccountProfile,
+        account_security: AccountSecurity,
+        manage_url: String,
+    ) -> Self {
         Self {
             name: account_profile.name,
             email: account_profile.email,
@@ -31,6 +36,7 @@ impl AccountResponse {
                 recovery_codes_remaining: account_security.recovery_codes_remaining,
                 active_session_count: account_security.active_session_count,
             },
+            manage_url,
         }
     }
 }

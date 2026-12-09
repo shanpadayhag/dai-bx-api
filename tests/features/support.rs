@@ -16,6 +16,7 @@ use daibx_api::core::mail_transport::build_mail_transport;
 use daibx_api::core::security::totp::{totp_code_at_step, totp_step_at};
 use daibx_api::core::security::totp_secret_cipher::TotpKeyring;
 use daibx_api::core::state::AppState;
+use daibx_api::features::accounts_client::entities::accounts_key_cache::AccountsKeyCache;
 use daibx_api::features::invites::actions::create_invite::CreateInvite;
 use daibx_api::features::security_log::actions::list_security_events_for_subject::ListSecurityEventsForSubject;
 use daibx_api::features::security_log::entities::security_event::SecurityEventType;
@@ -73,6 +74,11 @@ pub fn test_app_config() -> AppConfig {
         terms_version: String::from(TEST_TERMS_VERSION),
         origin_secret: OriginSecret::new(String::from(TEST_ORIGIN_SECRET))
             .expect("the test secret is long enough"),
+        accounts_settings: daibx_api::core::config::accounts_settings::AccountsSettings {
+            issuer: String::from("http://127.0.0.1:9"),
+            client_id: String::from("daibx"),
+            client_secret: zeroize::Zeroizing::new(String::from("test-client-secret")),
+        },
         vapid_settings: VapidSettings::from_private_key(
             TEST_VAPID_PRIVATE_KEY,
             String::from("https://dai-bx.vercel.app"),
@@ -92,6 +98,7 @@ pub fn build_test_app_with(db_pool: PgPool, app_config: AppConfig) -> Router {
         app_config: Arc::new(app_config),
         http_client: build_http_client(),
         mail_transport,
+        accounts_key_cache: AccountsKeyCache::default(),
     })
 }
 

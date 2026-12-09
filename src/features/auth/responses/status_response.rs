@@ -23,10 +23,4 @@ impl StatusResponse {
             status: "refreshed",
         }
     }
-
-    pub fn signed_out() -> Self {
-        Self {
-            status: "signed_out",
-        }
-    }
 }

@@ -231,6 +231,7 @@ mod tests {
             db_pool,
             mail_transport: build_mail_transport(&smtp_settings),
             http_client: build_http_client(),
+            accounts_key_cache: Default::default(),
             app_config: Arc::new(AppConfig {
                 database_url: String::from("postgres://unused"),
                 allowed_app_origins: Vec::new(),
@@ -248,6 +249,11 @@ mod tests {
                     "0123456789abcdef0123456789abcdef",
                 ))
                 .expect("the test secret is long enough"),
+                accounts_settings: crate::core::config::accounts_settings::AccountsSettings {
+                    issuer: String::from("http://127.0.0.1:9"),
+                    client_id: String::from("daibx"),
+                    client_secret: zeroize::Zeroizing::new(String::from("test-client-secret")),
+                },
                 vapid_settings:
                     crate::core::config::vapid_settings::VapidSettings::from_private_key(
                         "RS0WdYWWo1HajXg3NZR1olzCf31i-ZBGDkFyCs7j1jw",

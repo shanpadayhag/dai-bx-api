@@ -4,7 +4,7 @@ use sqlx::PgExecutor;
 use uuid::Uuid;
 
 use crate::features::sessions::entities::session::{
-    ActiveSession, PresentedRefreshToken, SessionTokenKind,
+    AccountsLink, ActiveSession, PresentedRefreshToken, SessionTokenKind,
 };
 use crate::features::sessions::entities::session_summary::SessionSummary;
 
@@ -18,18 +18,36 @@ impl PostgresSessionSource {
         user_id: Uuid,
         client_ip: Option<IpAddr>,
         user_agent: Option<&str>,
+        accounts_link: Option<&AccountsLink<'_>>,
     ) -> Result<Uuid, sqlx::Error> {
         let session_id = Uuid::now_v7();
         sqlx::query!(
-            "INSERT INTO sessions (id, user_id, ip, user_agent) VALUES ($1, $2, $3, $4)",
+            "INSERT INTO sessions (id, user_id, ip, user_agent, accounts_sid, accounts_id_token)
+             VALUES ($1, $2, $3, $4, $5, $6)",
             session_id,
             user_id,
             client_ip as Option<IpAddr>,
             user_agent,
+            accounts_link.map(|accounts_link| accounts_link.accounts_sid),
+            accounts_link.map(|accounts_link| accounts_link.id_token),
         )
         .execute(executor)
         .await?;
         Ok(session_id)
+    }
+
+    pub async fn find_accounts_id_token(
+        &self,
+        executor: impl PgExecutor<'_>,
+        session_id: Uuid,
+    ) -> Result<Option<String>, sqlx::Error> {
+        Ok(sqlx::query_scalar!(
+            "SELECT accounts_id_token FROM sessions WHERE id = $1",
+            session_id,
+        )
+        .fetch_optional(executor)
+        .await?
+        .flatten())
     }
 
     pub async fn insert_token(
@@ -164,6 +182,26 @@ impl PostgresSessionSource {
              SET revoked_at = now(), revoked_reason = $2
              WHERE user_id = $1 AND revoked_at IS NULL",
             user_id,
+            revoked_reason,
+        )
+        .execute(executor)
+        .await?
+        .rows_affected())
+    }
+
+    pub async fn revoke_for_accounts_sid(
+        &self,
+        executor: impl PgExecutor<'_>,
+        user_id: Uuid,
+        accounts_sid: Uuid,
+        revoked_reason: &str,
+    ) -> Result<u64, sqlx::Error> {
+        Ok(sqlx::query!(
+            "UPDATE sessions
+             SET revoked_at = now(), revoked_reason = $3
+             WHERE user_id = $1 AND accounts_sid = $2 AND revoked_at IS NULL",
+            user_id,
+            accounts_sid,
             revoked_reason,
         )
         .execute(executor)
@@ -323,6 +361,7 @@ mod tests {
                 user_id,
                 Some("180.191.77.129".parse().expect("valid address")),
                 Some("DaiBX test"),
+                None,
             )
             .await
             .expect("inserting the session should succeed");

@@ -14,6 +14,7 @@ use crate::features::security_log::entities::security_event::ForbiddenDetail;
 use crate::features::security_log::error::SecurityLogError;
 use crate::features::sessions::error::SessionError;
 use crate::features::sign_in_alerts::error::SignInAlertError;
+use crate::features::sign_in_requests::error::SignInRequestError;
 use crate::features::throttling::error::ThrottleError;
 use crate::features::users::error::UserError;
 
@@ -62,6 +63,7 @@ auth_error_from_internal!(
     SecurityLogError,
     SessionError,
     SignInAlertError,
+    SignInRequestError,
     TotpCipherError,
     UserError,
     sqlx::Error,

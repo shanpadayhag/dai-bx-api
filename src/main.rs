@@ -8,6 +8,7 @@ use daibx_api::core::http_client::build_http_client;
 use daibx_api::core::logging::init_logging;
 use daibx_api::core::mail_transport::build_mail_transport;
 use daibx_api::core::state::AppState;
+use daibx_api::features::accounts_client::entities::accounts_key_cache::AccountsKeyCache;
 use sqlx::postgres::PgPoolOptions;
 
 const DATABASE_ACQUIRE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -32,6 +33,7 @@ async fn main() -> Result<(), lambda_http::Error> {
         app_config: Arc::new(app_config),
         http_client: build_http_client(),
         mail_transport,
+        accounts_key_cache: AccountsKeyCache::default(),
     };
     lambda_http::run(app(app_state)).await
 }

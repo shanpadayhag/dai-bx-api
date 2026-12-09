@@ -190,3 +190,33 @@ async fn purges_expired_known_browsers_but_keeps_live_ones(db_pool: PgPool) {
 
     assert_eq!(count_rows(&db_pool, "known_browsers").await, 1);
 }
+
+#[sqlx::test]
+async fn purges_expired_sign_in_requests_and_day_old_backchannel_ids(db_pool: PgPool) {
+    for expires_in in ["-1 minute", "5 minutes"] {
+        sqlx::query(
+            "INSERT INTO sign_in_requests (id, state_hash, nonce, code_verifier_sealed, return_path, expires_at)
+             VALUES (gen_random_uuid(), $1, repeat('n', 43), '\\x00', '/', now() + $2::interval)",
+        )
+        .bind(random_hash())
+        .bind(expires_in)
+        .execute(&db_pool)
+        .await
+        .expect("sign-in request insert should succeed");
+    }
+    for (jti, age) in [("old", "25 hours"), ("recent", "1 hour")] {
+        sqlx::query(
+            "INSERT INTO backchannel_jtis (jti, received_at) VALUES ($1, now() - $2::interval)",
+        )
+        .bind(jti)
+        .bind(age)
+        .execute(&db_pool)
+        .await
+        .expect("back-channel id insert should succeed");
+    }
+
+    purge(&db_pool).await;
+
+    assert_eq!(count_rows(&db_pool, "sign_in_requests").await, 1);
+    assert_eq!(count_rows(&db_pool, "backchannel_jtis").await, 1);
+}

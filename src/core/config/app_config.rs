@@ -1,5 +1,6 @@
 use std::env;
 
+use crate::core::config::accounts_settings::{AccountsSettings, AccountsSettingsError};
 use crate::core::config::origin_secret::{MIN_ORIGIN_SECRET_LENGTH, OriginSecret};
 use crate::core::config::smtp_settings::{SmtpSettings, SmtpSettingsError};
 use crate::core::config::vapid_settings::{VapidSettings, VapidSettingsError};
@@ -20,6 +21,7 @@ pub struct AppConfig {
     pub terms_version: String,
     pub origin_secret: OriginSecret,
     pub vapid_settings: VapidSettings,
+    pub accounts_settings: AccountsSettings,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,6 +44,8 @@ pub enum AppConfigError {
     Smtp(#[from] SmtpSettingsError),
     #[error(transparent)]
     Vapid(#[from] VapidSettingsError),
+    #[error(transparent)]
+    Accounts(#[from] AccountsSettingsError),
 }
 
 impl AppConfig {
@@ -72,6 +76,9 @@ impl AppConfig {
             )
             .ok_or(AppConfigError::ShortOriginSecret)?,
             vapid_settings: VapidSettings::from_variables(|variable_name| {
+                env::var(variable_name).ok()
+            })?,
+            accounts_settings: AccountsSettings::from_variables(|variable_name| {
                 env::var(variable_name).ok()
             })?,
         })

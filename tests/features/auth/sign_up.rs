@@ -46,8 +46,16 @@ async fn sign_up_returns_202_creates_an_unverified_account_and_emails_a_link(db_
         .expect("the account should exist");
     assert!(!created_user.is_email_verified);
     assert_eq!(created_user.name, "Shan Padayhag");
-    assert_eq!(created_user.terms_version, TEST_TERMS_VERSION);
-    assert!(created_user.password_hash.starts_with("$argon2id$"));
+    assert_eq!(
+        created_user.terms_version.as_deref(),
+        Some(TEST_TERMS_VERSION)
+    );
+    assert!(
+        created_user
+            .password_hash
+            .as_deref()
+            .is_some_and(|password_hash| password_hash.starts_with("$argon2id$"))
+    );
     assert_eq!(latest_link_token(&email, 1).await.len(), 43);
     let recorded_event_types: Vec<SecurityEventType> = ListSecurityEventsForSubject::new()
         .execute(&db_pool, created_user.security_ref)

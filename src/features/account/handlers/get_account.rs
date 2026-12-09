@@ -21,5 +21,6 @@ pub async fn get_account(
     Ok(Json(AccountResponse::new(
         account_profile,
         account_security,
+        app_state.app_config.accounts_settings.account_url(),
     )))
 }

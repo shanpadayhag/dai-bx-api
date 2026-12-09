@@ -1,0 +1,71 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM sign_in_requests\n               WHERE state_hash = $1\n               RETURNING id, nonce, code_verifier_sealed, return_path, expires_at > now() AS \"is_live!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sign_in_requests",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "nonce",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sign_in_requests",
+            "name": "nonce"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "code_verifier_sealed",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "sign_in_requests",
+            "name": "code_verifier_sealed"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "return_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sign_in_requests",
+            "name": "return_path"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "is_live!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "45a2275b84670c834fc8dade9a5e08dc9611df24c1b28500c69dc8a74c2dc511"
+}

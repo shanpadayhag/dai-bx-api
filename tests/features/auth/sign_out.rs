@@ -91,7 +91,7 @@ async fn sign_out_revokes_this_session_and_keeps_the_remembered_device(db_pool: 
     );
     assert_eq!(
         response_json(response).await,
-        json!({ "status": "signed_out" })
+        json!({ "redirect": "/sign-in" })
     );
     assert_eq!(
         session_status(&db_pool, &remembered_sign_in.session_cookies).await,

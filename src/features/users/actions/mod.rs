@@ -6,5 +6,6 @@ pub mod find_user_by_email;
 pub mod find_user_by_id;
 pub mod is_email_taken;
 pub mod mark_email_verified;
+pub mod record_accounts_user;
 pub mod replace_totp_secret;
 pub mod update_password_hash;

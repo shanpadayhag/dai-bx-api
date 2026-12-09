@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO sign_in_requests (id, state_hash, nonce, code_verifier_sealed, return_path, expires_at)\n             VALUES ($1, $2, $3, $4, $5, now() + make_interval(secs => $6::float8))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Text",
+        "Bytea",
+        "Text",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f7c318aa40e71df7253f2e645dfdc9cd2c01308cdc77dda293002355f4f47c97"
+}

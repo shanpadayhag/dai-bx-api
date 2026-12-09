@@ -17,7 +17,7 @@ use crate::core::middlewares::refusal_log::log_refused_request;
 use crate::core::middlewares::response_headers::add_response_headers;
 use crate::core::state::AppState;
 use crate::features::{
-    account, activity, auth, board_lists, board_properties, boards, calendar_events,
+    account, activity, auth, backchannel, board_lists, board_properties, boards, calendar_events,
     card_schedules, cards, categories, health, notifications, planning, search, task_groups, tasks,
     today, tracking,
 };
@@ -38,13 +38,9 @@ pub fn app(app_state: AppState) -> Router {
             app_state.clone(),
             require_origin_secret,
         ))
-        .layer(middleware::from_fn(attach_client_ip))
-        .layer(middleware::from_fn_with_state(
-            app_state.clone(),
-            require_same_origin_json,
-        ));
+        .layer(middleware::from_fn(attach_client_ip));
 
-    Router::new()
+    let browser_routes = Router::new()
         .nest("/account", account::router::router())
         .nest("/activity", activity::router::router())
         .nest("/auth", auth::router::router())
@@ -63,6 +59,14 @@ pub fn app(app_state: AppState) -> Router {
         .merge(tasks::router::router())
         .merge(tracking::router::router())
         .merge(notifications::router::router())
+        .layer(middleware::from_fn_with_state(
+            app_state.clone(),
+            require_same_origin_json,
+        ));
+
+    Router::new()
+        .merge(browser_routes)
+        .merge(backchannel::router::router())
         .layer(middleware_stack)
         .with_state(app_state)
 }

@@ -44,9 +44,15 @@ impl<'a> CheckCurrentPassword<'a> {
         self.check_attempt_allowed
             .execute(&throttle_attempt)
             .await?;
-        let password_verification =
-            verify_password(entered_password, signed_in_user.password_hash.clone()).await?;
-        if !password_verification.is_valid {
+        let is_valid_password = match signed_in_user.password_hash.clone() {
+            Some(stored_password_hash) => {
+                verify_password(entered_password, stored_password_hash)
+                    .await?
+                    .is_valid
+            }
+            None => false,
+        };
+        if !is_valid_password {
             self.record_failed_attempt
                 .execute(&throttle_attempt)
                 .await?;

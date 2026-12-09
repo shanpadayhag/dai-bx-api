@@ -113,11 +113,14 @@ impl<'a> SignIn<'a> {
             verify_against_dummy_hash(sign_in_details.password).await;
             return self.refuse(&throttle_attempt, None, request_context).await;
         };
-        let password_verification = verify_password(
-            sign_in_details.password.clone(),
-            found_user.password_hash.clone(),
-        )
-        .await?;
+        let Some(stored_password_hash) = found_user.password_hash.clone() else {
+            verify_against_dummy_hash(sign_in_details.password).await;
+            return self
+                .refuse(&throttle_attempt, Some(&found_user), request_context)
+                .await;
+        };
+        let password_verification =
+            verify_password(sign_in_details.password.clone(), stored_password_hash).await?;
         if !password_verification.is_valid {
             return self
                 .refuse(&throttle_attempt, Some(&found_user), request_context)

@@ -6,10 +6,17 @@ pub struct User {
     pub security_ref: Uuid,
     pub name: String,
     pub email: String,
-    pub password_hash: String,
+    pub password_hash: Option<String>,
     pub is_email_verified: bool,
     pub is_mfa_enabled: bool,
-    pub terms_version: String,
+    pub terms_version: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct AccountsUser<'a> {
+    pub id: Uuid,
+    pub name: &'a str,
+    pub email: &'a str,
 }
 
 #[derive(Debug, Clone)]

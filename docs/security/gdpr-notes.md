@@ -2,6 +2,16 @@
 
 What personal data DaiBX holds, why, where, for how long, and how it's deleted. This covers everything stored through milestone 5d (api v1.6.0): accounts and sign-in, tasks, the board, the calendar, time tracking, schedules, sign-in alerts, and notifications from milestone 8 (api v1.9.0). DaiBX keeps no backups of its own. The final terms and privacy policy are written in milestone 12. What to do if data is lost or exposed is in `breach-procedure.md`.
 
+## Since api v1.11.0: Accounts
+
+People now sign in through Accounts, the owner's shared sign-in service for DaiBX, Study Aid and Savings Tracker. Accounts and DaiBX are one controller, the owner, so DaiBX receiving a person's identity from Accounts is not a disclosure to a third party. Accounts' own notes (`accounts/docs/security/gdpr-notes.md`) cover the password, authenticator, recovery codes, email links, Accounts sessions and the sign-in security log, which moved there.
+
+What changes in DaiBX:
+- DaiBX receives an ID token at each sign-in and keeps the account id (Accounts' `sub`), name and email from it, refreshed at every sign-in. Each session also keeps the Accounts session id and the ID token, so signing out can end the Accounts session too; both go with the session.
+- New, short-lived rows: sign-in requests (a hash of the state, the nonce, the PKCE verifier encrypted with AES-256-GCM, and the page to return to; 10 minutes) and the ids of back-channel messages already acted on (1 day). Both are deleted by the daily purge.
+- Deleting the account happens in Accounts. Accounts then sends DaiBX a signed erase message, and DaiBX deletes the person exactly as "Erasure" below describes, logging `account_deleted` with `erased_by: accounts`.
+- The password hash, authenticator secret and recovery codes stay in DaiBX's database only until the cleanup release drops them; the sections below describe them until then.
+
 ## Who holds the data
 
 DaiBX is run by its owner, Shan Padayhag, as an invite-only personal service. The owner is the controller and the data protection officer. The owner never reads anyone's content except at that person's request. The services below process data on the owner's behalf under their standard data processing terms.

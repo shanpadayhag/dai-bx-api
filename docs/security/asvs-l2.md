@@ -7,6 +7,9 @@ This maps every Level 1 and Level 2 requirement in OWASP ASVS 5.0, one table per
 - **Met, documented deviation:** implemented differently from the letter of the requirement, for a reason written here.
 - **Not applicable:** DaiBX has no such feature.
 - **Gap (F*n*):** not met yet; the numbered fix is tracked for this release.
+- **Moved to Accounts:** since api v1.11.0 people sign in through Accounts, the shared sign-in service, and this requirement is met there: see the same row in `accounts/docs/security/asvs-l2.md`.
+
+Since api v1.11.0 DaiBX is a confidential OpenID Connect client of Accounts. Passwords, authenticator codes, recovery codes, email links and account security changes live in Accounts; DaiBX keeps its own sessions, created from a verified ID token, and ends them when Accounts says so. The old sign-in routes and the credential columns stay only until the cleanup release (Accounts spec task T21) removes them; the documentation sections below describe them until then.
 
 Paths are relative to the API repository unless they start with `web:`.
 
@@ -125,6 +128,9 @@ The only upload is the task-group import, `POST /task-groups/import`. It is JSON
 | Sign-in codes | HMAC-SHA-1 (TOTP, RFC 6238), 6 digits, 30 seconds | the per-account authenticator secret | encrypted in `users` | when the person replaces the authenticator |
 | Session, device, browser and link tokens | 32 random bytes from the operating system; stored only as SHA-256 | none | `src/core/security/` | on every use or at expiry |
 | Breached-password check | SHA-1 prefix (k-anonymity) | none | `src/features/password_policy/` | not applicable |
+| Sign-in verifiers | AES-256-GCM, bound to the sign-in request id | `TOTP_KEYS`, as for authenticator secrets | Lambda environment | with `TOTP_KEYS` |
+| Accounts ID and logout tokens (checked, not signed) | ES256 | Accounts' public keys from its JWKS | memory, 24 hours | when Accounts rotates its keys |
+| Accounts client secret | 32 random bytes, sent with HTTP Basic | `ACCOUNTS_CLIENT_SECRET` | Lambda environment | `operator client rotate-secret` in Accounts; the old one works for 24 hours |
 | Request origin | 64 random hex characters, compared in constant time | `ORIGIN_SECRET` | Vercel Production and the API Lambda | at once if Vercel or the Lambda may be exposed (see `breach-procedure.md`) |
 | Database connection | TLS, `verify-full` against the Supabase root CA | the `daibx_app` password | Lambda environment | at once if it may have leaked |
 | Email | TLS to Gmail SMTP | the Gmail app password | Lambda environment | at once if it may have leaked |
@@ -140,6 +146,8 @@ Rules: keys come only from a cryptographic random source, never from code or the
 | API and scheduler Lambdas | Supabase session pooler, `aws-0-ap-southeast-1.pooler.supabase.com:5432` | the database | TLS `verify-full` |
 | API and scheduler Lambdas | `smtp.gmail.com` | sending email | TLS, app password |
 | API Lambda | `api.pwnedpasswords.com` | the breached-password check | HTTPS, 2-second connect timeout, no redirects |
+| API Lambda | Accounts at `ACCOUNTS_ISSUER` | swapping sign-in codes, fetching signing keys | HTTPS, HTTP Basic client secret, 5-second timeout, no redirects |
+| Accounts | `dai-bx.vercel.app/backend/auth/backchannel`, through the web proxy | sign-out and erase messages | HTTPS, a signed logout token |
 | EventBridge | the scheduler Lambda | the minute run | AWS-internal invoke |
 | GitHub Actions | Supabase, AWS Lambda | migrations, deploys | TLS; short-lived AWS role for deploys |
 
@@ -291,41 +299,41 @@ Logs go nowhere else: no third-party log service, no email of log content. The A
 
 | # | Level | Requirement (paraphrased) | Status | Where, or why |
 | --- | --- | --- | --- | --- |
-| 6.1.1 | 1 | Anti-automation controls are documented | Met | "Anti-automation" above |
-| 6.1.2 | 2 | A list of context-specific words is documented | Met | "Context-specific words" above |
-| 6.1.3 | 2 | All authentication paths are documented | Met | "Sign-in paths" above |
-| 6.2.1 | 1 | Passwords are at least 8 characters, 15 recommended | Met | minimum 15: `MIN_PASSWORD_CHARACTERS` in `new_password.rs`; `sign_up_returns_422_for_each_invalid_field` |
-| 6.2.2 | 1 | Users can change their password | Met | `POST /account/password`; `tests/features/account/password.rs` |
-| 6.2.3 | 1 | Changing it needs the current and new password | Met | `change_password_returns_422_for_a_wrong_current_password` |
-| 6.2.4 | 1 | New passwords are checked against at least the top 3,000 that fit the policy | Met | every 15-character-or-longer entry of the NCSC top-100,000 list, plus curated phrases, stored as SHA-256 digests (`common_password_sha256s.txt`); the top 3,000 is a subset |
-| 6.2.5 | 1 | No composition rules | Met | only length, the common list, context words and the breach check apply |
-| 6.2.6 | 1 | Password fields are masked, with an optional reveal | Met | `web: src/core/components/molecules/password-input.tsx` |
-| 6.2.7 | 1 | Paste and password managers work | Met | no paste blocking; `autocomplete` is `current-password` or `new-password` on every field |
-| 6.2.8 | 1 | Passwords are verified exactly as typed | Met | never trimmed, case-folded or truncated; over 128 characters is refused, not cut |
-| 6.2.9 | 2 | Passwords of at least 64 characters are allowed | Met | up to 128: `MAX_PASSWORD_CHARACTERS` |
-| 6.2.10 | 2 | No forced periodic rotation | Met | a password stays valid until the person changes or resets it |
-| 6.2.11 | 2 | The context words are enforced | Met | `ContainsPersonalWord` rejection at sign-up, change and reset |
-| 6.2.12 | 2 | New passwords are checked against breached passwords | Met | Have I Been Pwned range API with padding (`data_sources/hibp/`); if it's down for 2 seconds, the local checks still apply and the skip is logged |
-| 6.3.1 | 1 | Brute-force controls are implemented as documented | Met | `src/features/throttling/`; `sign_in_returns_429_with_retry_after_once_failures_repeat`, `verify_throttles_wrong_codes_across_challenges` |
-| 6.3.2 | 1 | No default accounts | Met | accounts exist only through invites; the `invite_operator` database role can't sign in to the app |
-| 6.3.3 | 2 | Multi-factor authentication is required | Met | an authenticator is set up before first use; every sign-in needs a code or a remembered device created by a code (see "Sign-in paths") |
-| 6.3.4 | 2 | No undocumented paths; strength is consistent | Met | "Sign-in paths" above |
-| 6.4.1 | 1 | Initial secrets are random, expire, and can't become the password | Met | invite codes: 80 random bits, single use, 7 days; verification links: 256 bits, single use, 24 hours |
-| 6.4.2 | 1 | No password hints or secret questions | Met | none exist |
-| 6.4.3 | 2 | Password reset doesn't bypass MFA | Met | reset ends at the code step: `reset_complete_revokes_every_session_and_device_and_still_asks_for_a_code` |
-| 6.4.4 | 2 | Replacing a lost factor needs the same proof as enrolment | Met | password plus a recovery code issued at enrolment: `replacing_with_a_recovery_code_swaps_the_secret_and_ends_other_sessions_and_devices` |
-| 6.5.1 | 2 | Recovery codes and TOTP codes work once | Met | recovery codes get `used_at`; TOTP steps at or before `totp_last_used_step` are refused: `verify_refuses_an_authenticator_code_that_was_already_used` |
-| 6.5.2 | 2 | Secrets under 112 bits are stored with a password hash and salt | Met | recovery codes (60 bits) use Argon2id with a 128-bit salt (`stores_new_codes_as_argon2id_hashes_only`). Sets issued before `v1.0.0-alpha.2` used salted SHA-256 and keep working until regenerated in Settings. Every token of 256 bits uses SHA-256, which the requirement allows |
-| 6.5.3 | 2 | Secrets come from a CSPRNG | Met | `src/core/security/random_bytes.rs` (operating-system randomness) for TOTP secrets, recovery codes, invites and tokens |
-| 6.5.4 | 2 | Recovery codes have at least 20 bits of entropy | Met | 12 Crockford symbols, 60 bits |
-| 6.5.5 | 2 | TOTP codes live 30 seconds; out-of-band codes 10 minutes | Met, documented deviation | a code is accepted one 30-second step early or late, because phone clocks drift; each step still works once. There are no out-of-band authenticators: emailed links never create a session or count as a factor |
-| 6.6.1 | 2 | Phone and SMS codes are restricted | Not applicable | no phone or SMS codes |
-| 6.6.2 | 2 | Out-of-band codes are bound to their request | Not applicable | no out-of-band authenticators; emailed links are bound to one user and one purpose anyway |
-| 6.6.3 | 2 | Out-of-band codes are rate limited | Not applicable | no out-of-band authenticators |
-| 6.8.1 | 2 | Identities can't be spoofed across identity providers | Not applicable | no external identity providers |
-| 6.8.2 | 2 | Assertion signatures are validated | Not applicable | no JWTs or SAML; session tokens are opaque and looked up server-side |
+| 6.1.1 | 1 | Anti-automation controls are documented | Moved to Accounts | the same row in Accounts' record |
+| 6.1.2 | 2 | A list of context-specific words is documented | Moved to Accounts | the same row in Accounts' record |
+| 6.1.3 | 2 | All authentication paths are documented | Moved to Accounts | the same row in Accounts' record |
+| 6.2.1 | 1 | Passwords are at least 8 characters, 15 recommended | Moved to Accounts | the same row in Accounts' record |
+| 6.2.2 | 1 | Users can change their password | Moved to Accounts | the same row in Accounts' record |
+| 6.2.3 | 1 | Changing it needs the current and new password | Moved to Accounts | the same row in Accounts' record |
+| 6.2.4 | 1 | New passwords are checked against at least the top 3,000 that fit the policy | Moved to Accounts | the same row in Accounts' record |
+| 6.2.5 | 1 | No composition rules | Moved to Accounts | the same row in Accounts' record |
+| 6.2.6 | 1 | Password fields are masked, with an optional reveal | Moved to Accounts | the same row in Accounts' record |
+| 6.2.7 | 1 | Paste and password managers work | Moved to Accounts | the same row in Accounts' record |
+| 6.2.8 | 1 | Passwords are verified exactly as typed | Moved to Accounts | the same row in Accounts' record |
+| 6.2.9 | 2 | Passwords of at least 64 characters are allowed | Moved to Accounts | the same row in Accounts' record |
+| 6.2.10 | 2 | No forced periodic rotation | Moved to Accounts | the same row in Accounts' record |
+| 6.2.11 | 2 | The context words are enforced | Moved to Accounts | the same row in Accounts' record |
+| 6.2.12 | 2 | New passwords are checked against breached passwords | Moved to Accounts | the same row in Accounts' record |
+| 6.3.1 | 1 | Brute-force controls are implemented as documented | Moved to Accounts | the same row in Accounts' record |
+| 6.3.2 | 1 | No default accounts | Moved to Accounts | the same row in Accounts' record |
+| 6.3.3 | 2 | Multi-factor authentication is required | Moved to Accounts | the same row in Accounts' record |
+| 6.3.4 | 2 | No undocumented paths; strength is consistent | Moved to Accounts | the same row in Accounts' record |
+| 6.4.1 | 1 | Initial secrets are random, expire, and can't become the password | Moved to Accounts | the same row in Accounts' record |
+| 6.4.2 | 1 | No password hints or secret questions | Moved to Accounts | the same row in Accounts' record |
+| 6.4.3 | 2 | Password reset doesn't bypass MFA | Moved to Accounts | the same row in Accounts' record |
+| 6.4.4 | 2 | Replacing a lost factor needs the same proof as enrolment | Moved to Accounts | the same row in Accounts' record |
+| 6.5.1 | 2 | Recovery codes and TOTP codes work once | Moved to Accounts | the same row in Accounts' record |
+| 6.5.2 | 2 | Secrets under 112 bits are stored with a password hash and salt | Moved to Accounts | the same row in Accounts' record |
+| 6.5.3 | 2 | Secrets come from a CSPRNG | Moved to Accounts | the same row in Accounts' record |
+| 6.5.4 | 2 | Recovery codes have at least 20 bits of entropy | Moved to Accounts | the same row in Accounts' record |
+| 6.5.5 | 2 | TOTP codes live 30 seconds; out-of-band codes 10 minutes | Moved to Accounts | the same row in Accounts' record |
+| 6.6.1 | 2 | Phone and SMS codes are restricted | Moved to Accounts | the same row in Accounts' record |
+| 6.6.2 | 2 | Out-of-band codes are bound to their request | Moved to Accounts | the same row in Accounts' record |
+| 6.6.3 | 2 | Out-of-band codes are rate limited | Moved to Accounts | the same row in Accounts' record |
+| 6.8.1 | 2 | Identities can't be spoofed across identity providers | Met | Accounts is DaiBX's only identity provider, and a person is the Accounts `sub`, which is DaiBX's `users.id`: `src/features/users/actions/record_accounts_user.rs` |
+| 6.8.2 | 2 | Assertion signatures are validated | Met | ID tokens are checked for an ES256 signature from Accounts' published keys before any claim is read: `src/features/accounts_client/actions/verify_accounts_token.rs` |
 | 6.8.3 | 2 | SAML assertions are used once | Not applicable | no SAML |
-| 6.8.4 | 2 | Authentication strength from an IdP is checked | Not applicable | no external identity providers |
+| 6.8.4 | 2 | Authentication strength from an IdP is checked | Not applicable | Accounts always requires a password and a second factor; there is no weaker level for DaiBX to tell apart |
 
 ## V7 Session Management
 
@@ -333,22 +341,22 @@ Logs go nowhere else: no third-party log service, no email of log content. The A
 | --- | --- | --- | --- | --- |
 | 7.1.1 | 2 | Idle and absolute limits are documented, with any NIST deviation justified | Met, documented deviation | "Session lifetimes and concurrency" above |
 | 7.1.2 | 2 | Concurrent-session behaviour is documented | Met | "Session lifetimes and concurrency" above |
-| 7.1.3 | 2 | Federated session coordination is documented | Not applicable | no single sign-on or federation |
+| 7.1.3 | 2 | Federated session coordination is documented | Met | Accounts' record, "Single sign-on between Accounts and the apps". DaiBX's part: each session stores the Accounts `sid`; a back-channel logout ends the sessions with that `sid`, or all of the person's sessions when it has none: `tests/features/auth/backchannel.rs` |
 | 7.2.1 | 1 | Session tokens are verified by the backend | Met | `CurrentSession` looks up every access token in Postgres: `src/features/sessions/entities/current_session.rs` |
 | 7.2.2 | 1 | Session tokens are dynamic, not static secrets | Met | new opaque tokens per session and per renewal |
 | 7.2.3 | 1 | Reference tokens are unique, CSPRNG-made, at least 128 bits | Met | 256 bits: `src/core/security/opaque_token.rs` |
-| 7.2.4 | 1 | Authentication issues a new token and ends the old one | Met | every sign-in creates a new session and ends the one the browser already held (`signing_in_again_ends_the_session_this_browser_already_had`); renewal rotates both tokens. Step-up confirmations on account pages create no session |
+| 7.2.4 | 1 | Authentication issues a new token and ends the old one | Met | every sign-in through Accounts creates a new DaiBX session: `src/features/auth/actions/finish_accounts_sign_in.rs`; renewal rotates both tokens |
 | 7.3.1 | 2 | An inactivity timeout forces re-authentication | Met | 7 days: `get_session_returns_401_for_a_session_idle_over_7_days` |
 | 7.3.2 | 2 | An absolute lifetime forces re-authentication | Met | 30 days: `get_session_returns_401_for_a_session_older_than_30_days` |
 | 7.4.1 | 1 | Ended sessions can't be used again | Met | `revoked_at` is checked on every request and refresh: `sign_out_revokes_this_session_and_keeps_the_remembered_device` |
 | 7.4.2 | 1 | Deleting an account ends all its sessions | Met | sessions cascade with the user row: `deleting_removes_every_owned_row_and_keeps_an_orphaned_security_log`. There is no disabled-account state |
-| 7.4.3 | 2 | Other sessions can be ended after an authentication factor changes | Met | done automatically: a password change ends the other sessions, a reset ends all of them and forgets remembered devices, an authenticator replacement ends the others and forgets devices. After regenerating recovery codes, the devices dialog is one click away |
-| 7.4.4 | 2 | Sign-out is easy to reach on every authenticated page | Met | the sidebar's account card on every app page: `web: src/features/auth/components/sidebar-account.tsx` |
+| 7.4.3 | 2 | Other sessions can be ended after an authentication factor changes | Met | a password change, reset or authenticator replacement in Accounts ends the person's DaiBX sessions through a back-channel logout: `a_sign_out_without_a_session_id_ends_every_session` in `tests/features/auth/backchannel.rs` |
+| 7.4.4 | 2 | Sign-out is easy to reach on every authenticated page | Met | the sidebar's account card on every app page, and Settings: `web: src/features/auth/components/sidebar-account.tsx`. Signing out also ends the Accounts session in that browser |
 | 7.4.5 | 2 | Administrators can end a user's sessions or everyone's | Met | DaiBX has no admin accounts; the operator runs `ops/end-account-sessions.sql` or `ops/end-all-sessions.sql` (README) |
-| 7.5.1 | 2 | Changing security-relevant attributes needs full re-authentication | Met | email, recovery codes, authenticator and deletion need the password and a code: `ConfirmIdentity` in `src/features/account/actions/` |
-| 7.5.2 | 2 | Users can see their sessions and end any after re-authenticating | Met | `GET /account/sessions`, `POST /account/sessions/end` and `/end-all` need the password: `tests/features/account/sessions.rs`; `web: src/features/settings/components/sessions-dialog.tsx` |
-| 7.6.1 | 2 | Relying-party and identity-provider sessions behave as documented | Not applicable | no external identity providers |
-| 7.6.2 | 2 | Sessions are created only by an explicit user action | Met | only a submitted code, a completed setup, or a password sign-in on a remembered device creates one |
+| 7.5.1 | 2 | Changing security-relevant attributes needs full re-authentication | Moved to Accounts | email, password, recovery codes, authenticator and deletion are changed in Accounts, which asks for the password and a code |
+| 7.5.2 | 2 | Users can see their sessions and end any after re-authenticating | Met | Accounts' devices list shows each Accounts session; ending one there, after the password, ends the DaiBX sessions started from it. The account page can also sign the person out of DaiBX alone |
+| 7.6.1 | 2 | Relying-party and identity-provider sessions behave as documented | Met | Accounts' record, "Single sign-on between Accounts and the apps"; DaiBX's side in `tests/features/auth/accounts_sign_in.rs` and `backchannel.rs` |
+| 7.6.2 | 2 | Sessions are created only by an explicit user action | Met | a DaiBX session is created only by a completed Accounts sign-in the browser started from `/sign-in` |
 
 ## V8 Authorization
 
@@ -366,47 +374,47 @@ Logs go nowhere else: no third-party log service, no email of log content. The A
 
 | # | Level | Requirement (paraphrased) | Status | Where, or why |
 | --- | --- | --- | --- | --- |
-| 9.1.1 | 1 | Token signatures are validated before use | Not applicable | sessions use random opaque tokens stored as hashes, so DaiBX issues and accepts no self-contained tokens: `src/core/security/opaque_token.rs` |
-| 9.1.2 | 1 | Only allowlisted token algorithms are accepted | Not applicable | sessions use random opaque tokens stored as hashes, so DaiBX issues and accepts no self-contained tokens: `src/core/security/opaque_token.rs` |
-| 9.1.3 | 1 | Token keys come from trusted sources | Not applicable | sessions use random opaque tokens stored as hashes, so DaiBX issues and accepts no self-contained tokens: `src/core/security/opaque_token.rs` |
-| 9.2.1 | 1 | Token validity times are enforced | Not applicable | sessions use random opaque tokens stored as hashes, so DaiBX issues and accepts no self-contained tokens: `src/core/security/opaque_token.rs` |
-| 9.2.2 | 2 | Token type and purpose are checked | Not applicable | sessions use random opaque tokens stored as hashes, so DaiBX issues and accepts no self-contained tokens: `src/core/security/opaque_token.rs` |
-| 9.2.3 | 2 | Token audience is checked | Not applicable | sessions use random opaque tokens stored as hashes, so DaiBX issues and accepts no self-contained tokens: `src/core/security/opaque_token.rs` |
-| 9.2.4 | 2 | Tokens for different audiences are distinguishable | Not applicable | sessions use random opaque tokens stored as hashes, so DaiBX issues and accepts no self-contained tokens: `src/core/security/opaque_token.rs` |
+| 9.1.1 | 1 | Token signatures are validated before use | Met | ID tokens and back-channel logout tokens are verified before any claim is read: `src/core/security/es256_jwt.rs`, `src/features/accounts_client/actions/verify_accounts_token.rs` |
+| 9.1.2 | 1 | Only allowlisted token algorithms are accepted | Met | only `ES256`; the header's `alg` must say so, and `none` is refused: `es256_jwt.rs` tests |
+| 9.1.3 | 1 | Token keys come from trusted sources | Met | keys come only from Accounts' JWKS at the configured `ACCOUNTS_ISSUER`, cached for 24 hours; a token's `kid` must name one, and an unknown `kid` refetches at most once a minute: `src/features/accounts_client/entities/accounts_key_cache.rs` |
+| 9.2.1 | 1 | Token validity times are enforced | Met | `exp` and `iat` are checked with 60 seconds of clock skew: `check_common_claims` in `src/features/accounts_client/entities/id_token.rs` |
+| 9.2.2 | 2 | Token type and purpose are checked | Met | an ID token must carry the `nonce` of this sign-in; a logout token must carry `events` and no `nonce`, so neither passes for the other: `src/features/backchannel/entities/backchannel_message.rs` |
+| 9.2.3 | 2 | Token audience is checked | Met | `aud` must contain `ACCOUNTS_CLIENT_ID` and `azp`, when present, must equal it: `check_common_claims` |
+| 9.2.4 | 2 | Tokens for different audiences are distinguishable | Met | Accounts sets one client id as each token's `aud` and `azp` |
 
 ## V10 OAuth and OIDC
 
 | # | Level | Requirement (paraphrased) | Status | Where, or why |
 | --- | --- | --- | --- | --- |
-| 10.1.1 | 2 | Tokens go only to components that need them | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.1.2 | 2 | Authorization responses match the started flow | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.2.1 | 2 | The code flow resists request forgery | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.2.2 | 2 | Clients resist mix-up attacks | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.3.1 | 2 | Access tokens are checked for audience | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.3.2 | 2 | Delegated claims are enforced | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.3.3 | 2 | Users are identified by claims that can't be reassigned | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.3.4 | 2 | Authentication strength in tokens is verified | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.4.1 | 1 | Redirect URIs match an exact allowlist | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.4.2 | 1 | Authorization codes work once | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.4.3 | 1 | Authorization codes are short-lived | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.4.4 | 1 | Clients get only the grants they need | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.4.5 | 1 | Refresh token replay is mitigated | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.4.6 | 2 | PKCE is required | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.4.7 | 2 | Dynamic client registration is controlled | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.4.8 | 2 | Refresh tokens have an absolute expiry | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.4.9 | 2 | Users can revoke tokens | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.4.10 | 2 | Confidential clients authenticate | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.4.11 | 2 | Clients get only the scopes they need | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.5.1 | 2 | ID token replay is prevented | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.5.2 | 2 | Users are identified by stable ID token claims | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.5.3 | 2 | Authorization server metadata is verified | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.5.4 | 2 | ID token audience is checked | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.5.5 | 2 | Back-channel logout is protected | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.6.1 | 2 | Only safe response types are allowed | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.6.2 | 2 | Forced logout is prevented | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.7.1 | 2 | Users consent to each authorization | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.7.2 | 2 | Consent screens are clear | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
-| 10.7.3 | 2 | Users can review and revoke consent | Not applicable | DaiBX has its own sign-in and is neither an OAuth client, resource server, authorization server nor OpenID provider |
+| 10.1.1 | 2 | Tokens go only to components that need them | Met | the ID token goes from Accounts to the API only; the browser carries only the one-time code. The API keeps the ID token server-side for `id_token_hint`, which travels once in the sign-out address to Accounts, as OIDC RP-Initiated Logout defines; by then it has expired (5 minutes) and it names only the person and session |
+| 10.1.2 | 2 | Authorization responses match the started flow | Met | `state` is bound to the `__Host-daibx_sign_in` cookie and a stored, single-use, 10-minute sign-in request, compared in constant time: `src/features/auth/actions/finish_accounts_sign_in.rs` |
+| 10.2.1 | 2 | The code flow resists request forgery | Met | PKCE `S256` with a 256-bit verifier sealed in the stored request, plus `state` and `nonce`: `src/features/sign_in_requests/` |
+| 10.2.2 | 2 | Clients resist mix-up attacks | Met | the callback's `iss` must equal `ACCOUNTS_ISSUER`, and so must the ID token's: `tests/features/auth/accounts_sign_in.rs` |
+| 10.3.1 | 2 | Access tokens are checked for audience | Not applicable | DaiBX accepts no OAuth access tokens; its API uses its own opaque session tokens |
+| 10.3.2 | 2 | Delegated claims are enforced | Not applicable | no access tokens or delegated scopes |
+| 10.3.3 | 2 | Users are identified by claims that can't be reassigned | Met | a person is the ID token's `sub`, Accounts' account UUID, never the email |
+| 10.3.4 | 2 | Authentication strength in tokens is verified | Not applicable | Accounts always requires two factors; there is no weaker level to check |
+| 10.4.1 | 1 | Redirect URIs match an exact allowlist | Not applicable | a requirement on the authorization server: met by Accounts, see its record |
+| 10.4.2 | 1 | Authorization codes work once | Not applicable | a requirement on the authorization server: met by Accounts, see its record |
+| 10.4.3 | 1 | Authorization codes are short-lived | Not applicable | a requirement on the authorization server: met by Accounts, see its record |
+| 10.4.4 | 1 | Clients get only the grants they need | Not applicable | a requirement on the authorization server: met by Accounts, see its record |
+| 10.4.5 | 1 | Refresh token replay is mitigated | Not applicable | DaiBX receives no refresh token from Accounts |
+| 10.4.6 | 2 | PKCE is required | Met | DaiBX always sends an `S256` challenge and its verifier; Accounts requires them |
+| 10.4.7 | 2 | Dynamic client registration is controlled | Not applicable | a requirement on the authorization server: met by Accounts, see its record |
+| 10.4.8 | 2 | Refresh tokens have an absolute expiry | Not applicable | DaiBX receives no refresh token from Accounts |
+| 10.4.9 | 2 | Users can revoke tokens | Not applicable | a requirement on the authorization server: met by Accounts, see its record |
+| 10.4.10 | 2 | Confidential clients authenticate | Met | DaiBX authenticates to the token endpoint with HTTP Basic and `ACCOUNTS_CLIENT_SECRET`: `src/features/accounts_client/data_sources/http/accounts_source.rs` |
+| 10.4.11 | 2 | Clients get only the scopes they need | Met | DaiBX asks for `openid` only |
+| 10.5.1 | 2 | ID token replay is prevented | Met | each sign-in's random `nonce` is stored with the request and must match the ID token's, in constant time; the request is deleted when used: `check_id_token_claims` in `id_token.rs` |
+| 10.5.2 | 2 | Users are identified by stable ID token claims | Met | `sub`, Accounts' account UUID, is DaiBX's `users.id`; name and email are refreshed copies |
+| 10.5.3 | 2 | Authorization server metadata is verified | Met | DaiBX reads no discovery document: the issuer is configured (`ACCOUNTS_ISSUER`, `https` in production) and every endpoint is derived from it: `src/core/config/accounts_settings.rs` |
+| 10.5.4 | 2 | ID token audience is checked | Met | `aud` and `azp` are checked: `check_common_claims` in `id_token.rs` |
+| 10.5.5 | 2 | Back-channel logout is protected | Met | `POST /auth/backchannel` verifies the logout token's signature, `iss`, `aud`, `iat` and `exp`, requires `events` and no `nonce`, and acts on each `jti` once; it sits behind the web proxy's origin secret like every API route: `tests/features/auth/backchannel.rs` |
+| 10.6.1 | 2 | Only safe response types are allowed | Not applicable | a requirement on the authorization server: met by Accounts, see its record |
+| 10.6.2 | 2 | Forced logout is prevented | Not applicable | a requirement on the authorization server: met by Accounts, see its record |
+| 10.7.1 | 2 | Users consent to each authorization | Not applicable | a requirement on the authorization server: met by Accounts, see its record |
+| 10.7.2 | 2 | Consent screens are clear | Not applicable | a requirement on the authorization server: met by Accounts, see its record |
+| 10.7.3 | 2 | Users can review and revoke consent | Not applicable | a requirement on the authorization server: met by Accounts, see its record |
 
 ## V11 Cryptography
 
@@ -554,4 +562,7 @@ Every endpoint has feature tests for success and for each error status it return
 | `GET /account/sessions` | 200, 401 | `sessions.rs`, `signed_out.rs` |
 | `POST /account/sessions/end` | 200, 401, 422 | `sessions.rs`, `signed_out.rs` |
 | `POST /account/sessions/end-all` | 200, 401, 422 | `sessions.rs`, `signed_out.rs` |
+| `GET /auth/sign-in/start` | 302 | `tests/features/auth/accounts_sign_in.rs` |
+| `GET /auth/callback` | 302 (signed in, or back to `/sign-in?error=sign_in_failed`) | `accounts_sign_in.rs` |
+| `POST /auth/backchannel` | 200, 400 | `backchannel.rs` |
 | `GET /health` | 200, 500 | `tests/features/health/` |

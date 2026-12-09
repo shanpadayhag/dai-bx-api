@@ -1,7 +1,7 @@
 use sqlx::PgExecutor;
 use uuid::Uuid;
 
-use crate::features::users::entities::user::{NewUser, TotpState, User};
+use crate::features::users::entities::user::{AccountsUser, NewUser, TotpState, User};
 
 #[derive(Default)]
 pub struct PostgresUserSource;
@@ -33,6 +33,34 @@ impl PostgresUserSource {
             new_user.terms_version,
         )
         .fetch_optional(executor)
+        .await
+    }
+
+    pub async fn upsert_from_accounts(
+        &self,
+        executor: impl PgExecutor<'_>,
+        accounts_user: &AccountsUser<'_>,
+    ) -> Result<User, sqlx::Error> {
+        sqlx::query_as!(
+            User,
+            r#"INSERT INTO users (id, security_ref, name, email)
+               VALUES ($1, $2, $3, $4::text::citext)
+               ON CONFLICT (id) DO UPDATE
+               SET name = EXCLUDED.name, email = EXCLUDED.email, updated_at = now()
+               RETURNING id,
+                      security_ref,
+                      name,
+                      email::text AS "email!",
+                      password_hash,
+                      email_verified_at IS NOT NULL AS "is_email_verified!",
+                      mfa_enabled_at IS NOT NULL AS "is_mfa_enabled!",
+                      terms_version"#,
+            accounts_user.id,
+            Uuid::new_v4(),
+            accounts_user.name,
+            accounts_user.email,
+        )
+        .fetch_one(executor)
         .await
     }
 
@@ -233,7 +261,7 @@ pub(crate) mod tests {
         assert_ne!(created_user.security_ref, created_user.id);
         assert!(!created_user.is_email_verified);
         assert!(!created_user.is_mfa_enabled);
-        assert_eq!(created_user.terms_version, "test-terms-1");
+        assert_eq!(created_user.terms_version.as_deref(), Some("test-terms-1"));
     }
 
     #[sqlx::test]

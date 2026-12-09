@@ -5,7 +5,9 @@ use crate::core::request_context::RequestContext;
 use crate::features::sessions::actions::issue_session_tokens::IssueSessionTokens;
 use crate::features::sessions::data_sources::postgres::session_source::PostgresSessionSource;
 use crate::features::sessions::entities::presented_session::PresentedSession;
-use crate::features::sessions::entities::session::{IssuedSessionTokens, RevokedReason};
+use crate::features::sessions::entities::session::{
+    AccountsLink, IssuedSessionTokens, RevokedReason,
+};
 use crate::features::sessions::error::SessionError;
 
 #[derive(Default)]
@@ -29,6 +31,42 @@ impl CreateSession {
         request_context: &RequestContext,
         presented_session: &PresentedSession,
     ) -> Result<IssuedSessionTokens, SessionError> {
+        self.create(
+            connection,
+            user_id,
+            request_context,
+            presented_session,
+            None,
+        )
+        .await
+    }
+
+    pub async fn execute_linked_to_accounts(
+        &self,
+        connection: &mut PgConnection,
+        user_id: Uuid,
+        request_context: &RequestContext,
+        presented_session: &PresentedSession,
+        accounts_link: &AccountsLink<'_>,
+    ) -> Result<IssuedSessionTokens, SessionError> {
+        self.create(
+            connection,
+            user_id,
+            request_context,
+            presented_session,
+            Some(accounts_link),
+        )
+        .await
+    }
+
+    async fn create(
+        &self,
+        connection: &mut PgConnection,
+        user_id: Uuid,
+        request_context: &RequestContext,
+        presented_session: &PresentedSession,
+        accounts_link: Option<&AccountsLink<'_>>,
+    ) -> Result<IssuedSessionTokens, SessionError> {
         let presented_token_hashes: Vec<Vec<u8>> = presented_session
             .token_hashes()
             .iter()
@@ -50,6 +88,7 @@ impl CreateSession {
                 user_id,
                 request_context.client_ip,
                 request_context.user_agent.as_deref(),
+                accounts_link,
             )
             .await?;
         self.issue_session_tokens

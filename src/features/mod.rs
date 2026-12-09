@@ -1,7 +1,9 @@
 pub mod account;
+pub mod accounts_client;
 pub mod activity;
 pub mod auth;
 pub mod auth_challenges;
+pub mod backchannel;
 pub mod board_lists;
 pub mod board_properties;
 pub mod boards;
@@ -23,6 +25,7 @@ pub mod search;
 pub mod security_log;
 pub mod sessions;
 pub mod sign_in_alerts;
+pub mod sign_in_requests;
 pub mod task_groups;
 pub mod tasks;
 pub mod throttling;

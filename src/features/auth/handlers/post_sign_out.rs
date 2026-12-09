@@ -8,7 +8,7 @@ use crate::core::error::AppError;
 use crate::core::request_context::RequestContext;
 use crate::core::state::AppState;
 use crate::features::auth::actions::sign_out::SignOut;
-use crate::features::auth::responses::status_response::StatusResponse;
+use crate::features::auth::responses::sign_out_response::SignOutResponse;
 use crate::features::sessions::entities::current_session::CurrentSession;
 use crate::features::sessions::entities::session::{ACCESS_COOKIE_NAME, REFRESH_COOKIE_NAME};
 
@@ -17,7 +17,7 @@ pub async fn post_sign_out(
     current_session: CurrentSession,
     request_context: RequestContext,
 ) -> Result<Response, AppError> {
-    SignOut::new(&app_state)
+    let redirect = SignOut::new(&app_state)
         .execute(current_session, &request_context)
         .await?;
     Ok((
@@ -31,7 +31,7 @@ pub async fn post_sign_out(
                 build_expired_host_cookie(REFRESH_COOKIE_NAME),
             ),
         ]),
-        Json(StatusResponse::signed_out()),
+        Json(SignOutResponse { redirect }),
     )
         .into_response())
 }
