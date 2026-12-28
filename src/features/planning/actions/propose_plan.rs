@@ -154,7 +154,7 @@ impl<'a> ProposePlan<'a> {
         request_time_zone: &RequestTimeZone,
         now: UtcInstant,
     ) -> Result<PlanProposal, PlanningError> {
-        let (time_tracking_settings, group_rules_listing, planning_tasks) = tokio::try_join!(
+        let (time_tracking_settings, mut group_rules_listing, planning_tasks) = tokio::try_join!(
             async {
                 Ok::<_, PlanningError>(
                     self.find_time_tracking_settings
@@ -229,6 +229,7 @@ impl<'a> ProposePlan<'a> {
                 )
                 .collect(),
         );
+        let hidden_group_ids = std::mem::take(&mut group_rules_listing.hidden_group_ids);
         let group_timetables = group_rules_listing.work_out_timetables(request_time_zone, now);
         let uncheck_cutoffs = UncheckCutoffs::from_timetables(
             group_timetables
@@ -274,6 +275,11 @@ impl<'a> ProposePlan<'a> {
         let mut left_unplaced = Vec::new();
         for group_tasks in planning_tasks
             .chunk_by(|left_task, right_task| left_task.group_id == right_task.group_id)
+            .filter(|group_tasks| {
+                group_tasks
+                    .first()
+                    .is_some_and(|group_task| !hidden_group_ids.contains(&group_task.group_id))
+            })
         {
             collect_group_candidates(
                 group_tasks,

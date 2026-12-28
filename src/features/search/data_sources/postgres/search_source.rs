@@ -106,6 +106,7 @@ impl PostgresSearchSource {
                       matched_tasks.name AS "name!",
                       matched_tasks.group_id AS "group_id!",
                       task_groups.name AS "group_name!",
+                      task_groups.hidden_at IS NOT NULL AS "is_group_hidden!",
                       coalesce(
                           (WITH RECURSIVE parent_tasks AS (
                                SELECT tasks.id, tasks.parent_id, tasks.name, 1 AS parent_depth
@@ -155,6 +156,7 @@ impl PostgresSearchSource {
             GroupMatch,
             r#"SELECT task_groups.id,
                       task_groups.name,
+                      task_groups.hidden_at IS NOT NULL AS "is_hidden!",
                       (SELECT count(*) FROM tasks
                        WHERE tasks.group_id = task_groups.id
                          AND tasks.user_id = $1
@@ -162,7 +164,8 @@ impl PostgresSearchSource {
                FROM task_groups
                WHERE task_groups.user_id = $1
                  AND task_groups.search_vector @@ search_prefix_query($2)
-               ORDER BY ts_rank_cd(task_groups.search_vector, search_prefix_query($2)) DESC,
+               ORDER BY task_groups.hidden_at IS NOT NULL,
+                        ts_rank_cd(task_groups.search_vector, search_prefix_query($2)) DESC,
                         task_groups.updated_at DESC,
                         task_groups.id
                LIMIT $3"#,

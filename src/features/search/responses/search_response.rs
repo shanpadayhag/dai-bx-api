@@ -34,6 +34,7 @@ pub struct TaskMatchResponse {
     pub name: String,
     pub group_id: String,
     pub group_name: String,
+    pub group_hidden: bool,
     pub parent_names: Vec<String>,
     pub done: bool,
     pub running: bool,
@@ -46,6 +47,7 @@ impl From<TaskMatch> for TaskMatchResponse {
             name: task_match.name,
             group_id: task_match.group_id.to_string(),
             group_name: task_match.group_name,
+            group_hidden: task_match.is_group_hidden,
             parent_names: task_match.parent_names,
             done: task_match.is_done,
             running: task_match.is_running,
@@ -58,6 +60,7 @@ impl From<TaskMatch> for TaskMatchResponse {
 pub struct GroupMatchResponse {
     pub id: String,
     pub name: String,
+    pub hidden: bool,
     pub open_task_count: i64,
 }
 
@@ -66,6 +69,7 @@ impl From<GroupMatch> for GroupMatchResponse {
         Self {
             id: group_match.id.to_string(),
             name: group_match.name,
+            hidden: group_match.is_hidden,
             open_task_count: group_match.open_task_count,
         }
     }

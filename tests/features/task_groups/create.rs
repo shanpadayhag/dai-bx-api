@@ -43,6 +43,7 @@ async fn creates_a_group_with_just_a_trimmed_name_and_no_category(db_pool: PgPoo
     assert_eq!(
         response_keys,
         vec![
+            "hidden",
             "id",
             "name",
             "openTaskCount",

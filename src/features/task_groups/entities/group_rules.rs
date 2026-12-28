@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use jiff::civil::{Date, Time};
 use jiff::tz::TimeZone;
 use uuid::Uuid;
@@ -21,6 +23,7 @@ pub struct GroupRules {
 pub struct GroupRulesListing {
     pub calendar_time_zone_name: Option<String>,
     pub group_rules: Vec<(Uuid, GroupRules)>,
+    pub hidden_group_ids: HashSet<Uuid>,
 }
 
 impl GroupRulesListing {

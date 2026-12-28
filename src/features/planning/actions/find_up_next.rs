@@ -35,7 +35,7 @@ impl<'a> FindUpNext<'a> {
         request_time_zone: &RequestTimeZone,
         now: UtcInstant,
     ) -> Result<UpNext, PlanningError> {
-        let (group_rules_listing, planning_tasks) = tokio::try_join!(
+        let (mut group_rules_listing, planning_tasks) = tokio::try_join!(
             async {
                 Ok::<_, PlanningError>(self.find_group_rules.execute(self.db_pool, user_id).await?)
             },
@@ -60,6 +60,7 @@ impl<'a> FindUpNext<'a> {
                 },
             )
             .await?;
+        let hidden_group_ids = std::mem::take(&mut group_rules_listing.hidden_group_ids);
         let group_timetables: HashMap<Uuid, GroupTimetable> = group_rules_listing
             .work_out_timetables(request_time_zone, now)
             .into_iter()
@@ -73,6 +74,7 @@ impl<'a> FindUpNext<'a> {
         Ok(UpNext::work_out(&UpNextInputs {
             planning_tasks: &planning_tasks,
             group_timetables: &group_timetables,
+            hidden_group_ids: &hidden_group_ids,
             uncheck_cutoffs: &uncheck_cutoffs,
             today_events: &calendar_range.events,
             time_zone: &time_zone,

@@ -10,6 +10,7 @@ pub const TASK_GROUP_NAME_MAX_CHARACTERS: usize = 200;
 pub struct TaskGroup {
     pub id: Uuid,
     pub name: String,
+    pub is_hidden: bool,
     pub open_task_count: i64,
     pub task_count: i64,
 }

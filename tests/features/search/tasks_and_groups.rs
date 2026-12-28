@@ -4,6 +4,7 @@ use sqlx::PgPool;
 use crate::search::{listed_values, search_for};
 use crate::support::sign_in_new_person;
 use crate::task_groups::create::create_group;
+use crate::task_groups::hiding::hide_group;
 use crate::tasks::completion::set_task_done;
 use crate::tasks::create::{add_task, task_id_named};
 use crate::tracking::start::start_task;
@@ -177,4 +178,28 @@ async fn never_finds_another_persons_tasks_or_groups(db_pool: PgPool) {
 
     assert!(listed_values(&search_results, "tasks", "name").is_empty());
     assert!(listed_values(&search_results, "groups", "name").is_empty());
+}
+
+#[sqlx::test]
+async fn marks_hidden_groups_and_their_tasks_and_lists_shown_groups_first(db_pool: PgPool) {
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    group_with_tasks(&db_pool, &signed_in_person, "Tax archive", &["Tax letter"]).await;
+    let (hidden_group_id, _) =
+        group_with_tasks(&db_pool, &signed_in_person, "Tax", &["Tax return"]).await;
+    hide_group(&db_pool, &signed_in_person, &hidden_group_id).await;
+
+    let search_results = search_for(&db_pool, &signed_in_person, "q=tax").await;
+
+    assert_eq!(
+        listed_values(&search_results, "groups", "name"),
+        vec!["Tax archive", "Tax"]
+    );
+    assert_eq!(search_results["groups"]["items"][0]["hidden"], false);
+    assert_eq!(search_results["groups"]["items"][1]["hidden"], true);
+    assert_eq!(
+        listed_values(&search_results, "tasks", "name"),
+        vec!["Tax return", "Tax letter"]
+    );
+    assert_eq!(search_results["tasks"]["items"][0]["groupHidden"], true);
+    assert_eq!(search_results["tasks"]["items"][1]["groupHidden"], false);
 }

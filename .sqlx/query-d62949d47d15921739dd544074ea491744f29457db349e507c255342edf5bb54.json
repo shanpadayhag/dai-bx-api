@@ -1,0 +1,56 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT task_groups.id,\n                      task_groups.name,\n                      task_groups.hidden_at IS NOT NULL AS \"is_hidden!\",\n                      (SELECT count(*) FROM tasks\n                       WHERE tasks.group_id = task_groups.id\n                         AND tasks.user_id = $1\n                         AND tasks.completed_at IS NULL) AS \"open_task_count!\"\n               FROM task_groups\n               WHERE task_groups.user_id = $1\n                 AND task_groups.search_vector @@ search_prefix_query($2)\n               ORDER BY task_groups.hidden_at IS NOT NULL,\n                        ts_rank_cd(task_groups.search_vector, search_prefix_query($2)) DESC,\n                        task_groups.updated_at DESC,\n                        task_groups.id\n               LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "task_groups",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "task_groups",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "is_hidden!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "open_task_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "d62949d47d15921739dd544074ea491744f29457db349e507c255342edf5bb54"
+}

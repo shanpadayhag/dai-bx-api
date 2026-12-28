@@ -4,6 +4,8 @@ pub mod delete_task_group;
 pub mod find_group_rules;
 pub mod find_task_group_details;
 pub mod find_uncheck_cutoffs;
+pub mod hide_task_group;
 pub mod list_task_groups;
 pub mod lock_task_group;
+pub mod show_task_group;
 pub mod update_task_group;

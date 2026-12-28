@@ -10,6 +10,7 @@ use crate::support::{
     SignedInPerson, build_test_app, patch_json_with_cookies, post_json_with_cookies, response_json,
     sign_in_new_person,
 };
+use crate::task_groups::hiding::hide_group;
 use crate::tasks::completion::set_task_done;
 use crate::tasks::create::{add_task, create_group_id, task_id_named};
 use crate::tracking::start::start_task;
@@ -462,4 +463,33 @@ async fn proposing_twice_gives_the_same_plan_and_writes_nothing(db_pool: PgPool)
         assert_eq!(first_proposal, second_proposal);
     }
     assert_eq!(count_events().await, events_before);
+}
+
+#[sqlx::test]
+async fn a_hidden_group_is_never_planned_even_when_its_id_is_sent(db_pool: PgPool) {
+    let signed_in_person = planning_person(&db_pool).await;
+    let hidden_group = group_with_tasks(
+        &db_pool,
+        &signed_in_person,
+        &[("File", Some(30)), ("Scan", None)],
+    )
+    .await;
+    let shown_group = group_with_tasks(&db_pool, &signed_in_person, &[("Write", Some(30))]).await;
+    hide_group(&db_pool, &signed_in_person, &hidden_group.group_id).await;
+
+    for request_body in [
+        json!({ "days": 7 }),
+        json!({ "days": 7, "groupIds": [hidden_group.group_id, shown_group.group_id] }),
+    ] {
+        let proposal = propose(&db_pool, &signed_in_person, request_body).await;
+
+        let proposed_names: Vec<&str> = proposal["blocks"]
+            .as_array()
+            .expect("blocks")
+            .iter()
+            .map(|proposed_block| proposed_block["taskName"].as_str().expect("a name"))
+            .collect();
+        assert_eq!(proposed_names, vec!["Write"]);
+        assert_eq!(proposal["unplaced"], json!([]));
+    }
 }

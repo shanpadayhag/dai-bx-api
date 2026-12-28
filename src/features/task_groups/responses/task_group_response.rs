@@ -38,6 +38,7 @@ pub struct TimetableResponse {
 pub struct TaskGroupResponse {
     pub id: String,
     pub name: String,
+    pub hidden: bool,
     pub open_task_count: i64,
     pub task_count: i64,
     pub shows: Option<ShowsResponse>,
@@ -98,6 +99,7 @@ impl From<ScheduledTaskGroup> for TaskGroupResponse {
         Self {
             id: task_group.id.to_string(),
             name: task_group.name,
+            hidden: task_group.is_hidden,
             open_task_count: task_group.open_task_count,
             task_count: task_group.task_count,
             shows: rules.show_rule.map(ShowsResponse::from),
