@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT task_groups.id AS \"id?\",\n                      task_groups.show_rule AS \"show_rule: Json<RepeatRule>\",\n                      task_groups.show_start_date::text AS show_start_date_text,\n                      to_char(task_groups.show_window_start, 'HH24:MI') AS show_window_start_text,\n                      to_char(task_groups.show_window_end, 'HH24:MI') AS show_window_end_text,\n                      task_groups.uncheck_rule AS \"uncheck_rule: Json<RepeatRule>\",\n                      task_groups.uncheck_start_date::text AS uncheck_start_date_text,\n                      to_char(task_groups.uncheck_time, 'HH24:MI') AS uncheck_time_text,\n                      users.calendar_time_zone\n               FROM users\n               LEFT JOIN task_groups\n                    ON task_groups.user_id = users.id\n                   AND ($2::uuid IS NULL OR task_groups.id = $2)\n               WHERE users.id = $1",
+  "query": "SELECT task_groups.id AS \"id?\",\n                      task_groups.hidden_at IS NOT NULL AS \"is_hidden!\",\n                      task_groups.show_rule AS \"show_rule: Json<RepeatRule>\",\n                      task_groups.show_start_date::text AS show_start_date_text,\n                      to_char(task_groups.show_window_start, 'HH24:MI') AS show_window_start_text,\n                      to_char(task_groups.show_window_end, 'HH24:MI') AS show_window_end_text,\n                      task_groups.uncheck_rule AS \"uncheck_rule: Json<RepeatRule>\",\n                      task_groups.uncheck_start_date::text AS uncheck_start_date_text,\n                      to_char(task_groups.uncheck_time, 'HH24:MI') AS uncheck_time_text,\n                      users.calendar_time_zone\n               FROM users\n               LEFT JOIN task_groups\n                    ON task_groups.user_id = users.id\n                   AND ($2::uuid IS NULL OR task_groups.id = $2)\n               WHERE users.id = $1",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,12 @@
       },
       {
         "ordinal": 1,
+        "name": "is_hidden!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
         "name": "show_rule: Json<RepeatRule>",
         "type_info": "Jsonb",
         "origin": {
@@ -26,25 +32,25 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "show_start_date_text",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "show_window_start_text",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "show_window_end_text",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "uncheck_rule: Json<RepeatRule>",
         "type_info": "Jsonb",
         "origin": {
@@ -55,19 +61,19 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "uncheck_start_date_text",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "uncheck_time_text",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "calendar_time_zone",
         "type_info": "Text",
         "origin": {
@@ -86,6 +92,7 @@
     },
     "nullable": [
       true,
+      null,
       true,
       null,
       null,
@@ -96,5 +103,5 @@
       true
     ]
   },
-  "hash": "6c8ee4f62ad29382596796f55b00572503a2e7620f29f6b6478a8e0bddd5d0ef"
+  "hash": "357feaf12a8fe50e9a19ea90b784d30048dcf5dc7e604dd8767c7827b24f3e14"
 }

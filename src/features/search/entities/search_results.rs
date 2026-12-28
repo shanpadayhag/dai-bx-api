@@ -35,6 +35,7 @@ pub struct TaskMatch {
     pub name: String,
     pub group_id: Uuid,
     pub group_name: String,
+    pub is_group_hidden: bool,
     pub parent_names: Vec<String>,
     pub is_done: bool,
     pub is_running: bool,
@@ -44,6 +45,7 @@ pub struct TaskMatch {
 pub struct GroupMatch {
     pub id: Uuid,
     pub name: String,
+    pub is_hidden: bool,
     pub open_task_count: i64,
 }
 

@@ -214,6 +214,7 @@ cargo sqlx prepare -- --all-targets
 - [x] Today and activity: an append-only activity log written by every start, finish, check-in, tick, card move, schedule run and accepted plan, and an Up next list of today's planned and due tasks
 - [x] Notifications: web push for check-ins, schedule runs and blocks starting, sent by the scheduler to each signed-in device, once per device, with quiet outside working hours
 - [x] Search: one `GET /search` across tasks, groups, card titles and notes, and planned events, with prefix matching on generated full-text columns
+- [ ] Hidden task groups: hide and show a group, kept out of Up next and Plan and marked in search
 
 See the [open issues](https://github.com/shanpadayhag/dai-bx-api/issues) for a full list of proposed features and known issues.
 

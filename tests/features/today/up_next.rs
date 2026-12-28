@@ -10,6 +10,7 @@ use crate::planning::accept::{block, post_accept};
 use crate::planning::proposal::{group_with_tasks, planning_person};
 use crate::support::{SignedInPerson, build_test_app, response_json, send, sign_in_new_person};
 use crate::task_groups::create::create_group;
+use crate::task_groups::hiding::hide_group;
 use crate::tasks::completion::set_task_done;
 use crate::tasks::create::{add_task, task_id_named};
 use crate::tracking::finish::{minutes_from_now, post_finish};
@@ -269,4 +270,29 @@ async fn refreshes_at_the_next_midnight_in_the_device_zone_without_a_stored_zone
     let up_next = get_up_next(&db_pool, &signed_in_person, Some("Asia/Manila")).await;
 
     assert_eq!(wall_clock_in(&up_next["refreshAt"], "Asia/Manila"), (0, 0));
+}
+
+#[sqlx::test]
+async fn a_hidden_group_s_tasks_are_left_out_except_one_planned_today(db_pool: PgPool) {
+    let signed_in_person = planning_person(&db_pool).await;
+    let hidden_group = group_with_tasks(
+        &db_pool,
+        &signed_in_person,
+        &[("File", Some(30)), ("Scan", Some(15))],
+    )
+    .await;
+    group_with_tasks(&db_pool, &signed_in_person, &[("Write", Some(30))]).await;
+    plan_block(
+        &db_pool,
+        &signed_in_person,
+        &hidden_group.task_ids[1],
+        &minutes_from_now(2),
+        &minutes_from_now(17),
+    )
+    .await;
+
+    hide_group(&db_pool, &signed_in_person, &hidden_group.group_id).await;
+    let up_next = get_up_next(&db_pool, &signed_in_person, None).await;
+
+    assert_eq!(task_names(&up_next), vec!["Scan", "Write"]);
 }

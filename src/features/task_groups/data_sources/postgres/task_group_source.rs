@@ -4,6 +4,7 @@ use sqlx::types::Json;
 use uuid::Uuid;
 
 use crate::core::recurrence::RepeatRule;
+use crate::core::utc_instant::UtcInstant;
 use crate::features::task_groups::entities::group_rules::{GroupRules, GroupRulesListing};
 use crate::features::task_groups::entities::group_timetable::{ShowRule, ShowWindow, UncheckRule};
 use crate::features::task_groups::entities::task_group::{
@@ -16,6 +17,7 @@ pub struct PostgresTaskGroupSource;
 
 struct GroupRulesRow {
     id: Option<Uuid>,
+    is_hidden: bool,
     show_rule: Option<Json<RepeatRule>>,
     show_start_date_text: Option<String>,
     show_window_start_text: Option<String>,
@@ -134,6 +136,7 @@ impl PostgresTaskGroupSource {
         let rules_rows = sqlx::query_as!(
             GroupRulesRow,
             r#"SELECT task_groups.id AS "id?",
+                      task_groups.hidden_at IS NOT NULL AS "is_hidden!",
                       task_groups.show_rule AS "show_rule: Json<RepeatRule>",
                       task_groups.show_start_date::text AS show_start_date_text,
                       to_char(task_groups.show_window_start, 'HH24:MI') AS show_window_start_text,
@@ -155,6 +158,11 @@ impl PostgresTaskGroupSource {
         let calendar_time_zone_name = rules_rows
             .first()
             .and_then(|rules_row| rules_row.calendar_time_zone.clone());
+        let hidden_group_ids = rules_rows
+            .iter()
+            .filter(|rules_row| rules_row.is_hidden)
+            .filter_map(|rules_row| rules_row.id)
+            .collect();
         let group_rules = rules_rows
             .into_iter()
             .filter_map(|rules_row| {
@@ -166,6 +174,7 @@ impl PostgresTaskGroupSource {
         Ok(GroupRulesListing {
             calendar_time_zone_name,
             group_rules,
+            hidden_group_ids,
         })
     }
 
@@ -194,6 +203,7 @@ impl PostgresTaskGroupSource {
             TaskGroup,
             r#"SELECT task_groups.id,
                       task_groups.name,
+                      task_groups.hidden_at IS NOT NULL AS "is_hidden!",
                       coalesce(group_task_counts.open_task_count, 0) AS "open_task_count!",
                       coalesce(group_task_counts.task_count, 0) AS "task_count!"
                FROM task_groups
@@ -270,7 +280,8 @@ impl PostgresTaskGroupSource {
                     show_window_end, uncheck_rule, uncheck_start_date, uncheck_time)
                VALUES ($1, $2, $3, $4, $5::text::date, $6::text::time, $7::text::time, $8,
                        $9::text::date, $10::text::time)
-               RETURNING id, name, 0::bigint AS "open_task_count!", 0::bigint AS "task_count!""#,
+               RETURNING id, name, hidden_at IS NOT NULL AS "is_hidden!",
+                         0::bigint AS "open_task_count!", 0::bigint AS "task_count!""#,
             new_task_group.id,
             new_task_group.user_id,
             new_task_group.name,
@@ -323,6 +334,29 @@ impl PostgresTaskGroupSource {
         Ok(update_outcome.rows_affected() == 1)
     }
 
+    pub async fn set_hidden_at(
+        &self,
+        executor: impl PgExecutor<'_>,
+        user_id: Uuid,
+        task_group_id: Uuid,
+        hidden_at: Option<UtcInstant>,
+    ) -> Result<(), sqlx::Error> {
+        sqlx::query!(
+            "UPDATE task_groups
+             SET hidden_at = to_timestamp($3::bigint / 1000.0),
+                 updated_at = now()
+             WHERE id = $1
+               AND user_id = $2
+               AND (hidden_at IS NULL) = ($3::bigint IS NOT NULL)",
+            task_group_id,
+            user_id,
+            hidden_at.map(UtcInstant::unix_millis),
+        )
+        .execute(executor)
+        .await?;
+        Ok(())
+    }
+
     pub async fn delete(
         &self,
         executor: impl PgExecutor<'_>,
@@ -346,7 +380,6 @@ pub mod tests {
     use sqlx::PgPool;
 
     use super::*;
-    use crate::core::utc_instant::UtcInstant;
     use crate::features::tasks::actions::add_task::AddTask;
     use crate::features::tasks::actions::complete_task::CompleteTask;
     use crate::features::users::actions::create_user::CreateUser;
@@ -522,6 +555,7 @@ pub mod tests {
             GroupRulesListing {
                 calendar_time_zone_name: Some(String::from("Asia/Manila")),
                 group_rules: vec![(weekend_group.id, weekend_rules())],
+                hidden_group_ids: std::collections::HashSet::new(),
             }
         );
     }

@@ -43,9 +43,9 @@
       ]
     },
     "nullable": [
+      false,
       true,
-      true,
-      false
+      true
     ]
   },
   "hash": "dc9cda46daf54defa6915dbde1da43842d28462a926c3f2c54e8369b8b9fe3ee"

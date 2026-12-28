@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use jiff::civil::Time;
 use jiff::tz::TimeZone;
@@ -47,6 +47,7 @@ pub struct UpNext {
 pub struct UpNextInputs<'a> {
     pub planning_tasks: &'a [PlanningTask],
     pub group_timetables: &'a HashMap<Uuid, GroupTimetable>,
+    pub hidden_group_ids: &'a HashSet<Uuid>,
     pub uncheck_cutoffs: &'a UncheckCutoffs,
     pub today_events: &'a [CalendarEvent],
     pub time_zone: &'a TimeZone,
@@ -115,17 +116,20 @@ fn next_refresh_at(
     inputs: &UpNextInputs<'_>,
     planned_blocks: &HashMap<Uuid, UpNextBlock>,
 ) -> UtcInstant {
-    let group_changes = inputs
-        .group_timetables
-        .values()
-        .flat_map(|group_timetable| {
-            let show_change = if group_timetable.is_due_now {
-                group_timetable.due_until
-            } else {
-                group_timetable.next_shows_at
-            };
-            [show_change, group_timetable.next_uncheck_at]
-        });
+    let group_changes =
+        inputs
+            .group_timetables
+            .iter()
+            .flat_map(|(task_group_id, group_timetable)| {
+                let show_change = if inputs.hidden_group_ids.contains(task_group_id) {
+                    None
+                } else if group_timetable.is_due_now {
+                    group_timetable.due_until
+                } else {
+                    group_timetable.next_shows_at
+                };
+                [show_change, group_timetable.next_uncheck_at]
+            });
     let block_starts = planned_blocks
         .values()
         .map(|planned_block| Some(planned_block.starts_at));
@@ -165,10 +169,11 @@ impl UpNext {
                     continue;
                 }
                 let planned_block = planned_blocks.get(&planning_task.id).copied();
-                let is_group_due_now = inputs
-                    .group_timetables
-                    .get(&planning_task.group_id)
-                    .is_none_or(|group_timetable| group_timetable.is_due_now);
+                let is_group_due_now = !inputs.hidden_group_ids.contains(&planning_task.group_id)
+                    && inputs
+                        .group_timetables
+                        .get(&planning_task.group_id)
+                        .is_none_or(|group_timetable| group_timetable.is_due_now);
                 if planned_block.is_none() && !is_group_due_now {
                     continue;
                 }
@@ -284,9 +289,24 @@ mod tests {
         group_timetables: &HashMap<Uuid, GroupTimetable>,
         today_events: &[CalendarEvent],
     ) -> UpNext {
+        work_out_hiding(
+            planning_tasks,
+            group_timetables,
+            today_events,
+            &HashSet::new(),
+        )
+    }
+
+    fn work_out_hiding(
+        planning_tasks: &[PlanningTask],
+        group_timetables: &HashMap<Uuid, GroupTimetable>,
+        today_events: &[CalendarEvent],
+        hidden_group_ids: &HashSet<Uuid>,
+    ) -> UpNext {
         UpNext::work_out(&UpNextInputs {
             planning_tasks,
             group_timetables,
+            hidden_group_ids,
             uncheck_cutoffs: &UncheckCutoffs::default(),
             today_events,
             time_zone: &TimeZone::UTC,
@@ -424,6 +444,28 @@ mod tests {
             at_group_change.refresh_at.unix_millis(),
             NOW_MILLIS + 3_600_000
         );
+    }
+
+    #[test]
+    fn a_hidden_group_keeps_only_its_planned_task_and_never_sets_the_refresh() {
+        let planning_tasks = vec![task(1, 1, 0), task(2, 2, 0), task(3, 2, 1)];
+        let today_events = vec![event(CalendarEventKind::Planned, 3, 700, Some(730))];
+
+        let up_next = work_out_hiding(
+            &planning_tasks,
+            &HashMap::from([(group_id(2), not_due_now())]),
+            &today_events,
+            &HashSet::from([group_id(2)]),
+        );
+        let without_blocks = work_out_hiding(
+            &planning_tasks,
+            &HashMap::from([(group_id(2), not_due_now())]),
+            &[],
+            &HashSet::from([group_id(2)]),
+        );
+
+        assert_eq!(task_numbers(&up_next), vec![3, 1]);
+        assert_eq!(without_blocks.refresh_at.unix_millis(), DAY_END_MILLIS);
     }
 
     #[test]

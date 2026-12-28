@@ -149,3 +149,17 @@ async fn accepts_a_block_start_time_with_a_block_length(db_pool: PgPool) {
 
     assert!(update_result.is_ok(), "{update_result:?}");
 }
+
+#[sqlx::test]
+async fn a_group_is_shown_until_it_is_hidden(db_pool: PgPool) {
+    let task_group_id = seed_task_group(&db_pool).await;
+
+    let is_shown: bool =
+        sqlx::query_scalar("SELECT hidden_at IS NULL FROM task_groups WHERE id = $1")
+            .bind(task_group_id)
+            .fetch_one(&db_pool)
+            .await
+            .expect("reading hidden_at should succeed");
+
+    assert!(is_shown);
+}

@@ -242,6 +242,8 @@ fn app_routes() -> Vec<AppRoute> {
             |_| json!({ "name": "Taken" }),
         ),
         owned(Method::DELETE, "/task-groups/{task_group_id}"),
+        owned(Method::POST, "/task-groups/{task_group_id}/hide"),
+        owned(Method::POST, "/task-groups/{task_group_id}/show"),
         owned(Method::GET, "/task-groups/{task_group_id}/tasks"),
         owned_with(
             Method::POST,

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE task_groups\n             SET hidden_at = to_timestamp($3::bigint / 1000.0),\n                 updated_at = now()\n             WHERE id = $1\n               AND user_id = $2\n               AND (hidden_at IS NULL) = ($3::bigint IS NOT NULL)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fe5b9f0b72059d41522ae5faa4e98695b56a11280a3a842cb3748c958f16ce31"
+}
