@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT tasks.group_id\n             FROM tasks\n             WHERE tasks.user_id = $1\n               AND (tasks.card_id = $2\n                    OR tasks.id = ANY($3)\n                    OR tasks.id IN (\n                        SELECT calendar_events.task_id\n                        FROM calendar_events\n                        WHERE calendar_events.id = ANY($4)\n                    ))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "group_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "tasks",
+            "name": "group_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6fe1811e04c6236191d2430c59e189c662ad52ad9fc085f1a1cb5ffaac53ba11"
+}

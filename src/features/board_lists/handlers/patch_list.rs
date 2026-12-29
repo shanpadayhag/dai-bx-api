@@ -11,6 +11,7 @@ use crate::core::state::AppState;
 use crate::core::utc_instant::UtcInstant;
 use crate::features::board_lists::actions::update_board_list::UpdateBoardList;
 use crate::features::board_lists::entities::board_list::{ListChanges, validate_list_name};
+use crate::features::boards::entities::list_entry_automation::ListEntryAutomation;
 use crate::features::boards::responses::board_response::BoardResponse;
 use crate::features::throttling::entities::write_session::WriteSession;
 
@@ -20,6 +21,10 @@ pub struct PatchListRequest {
     pub name: Option<String>,
     #[serde(default, deserialize_with = "deserialize_present_field")]
     pub archive_after: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_present_field")]
+    pub on_enter: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_present_field")]
+    pub stops_clock_on_leave: Option<bool>,
 }
 
 fn parse_archive_after(archive_after_text: Option<&str>) -> Result<Option<IdleLength>, AppError> {
@@ -27,6 +32,16 @@ fn parse_archive_after(archive_after_text: Option<&str>) -> Result<Option<IdleLe
         .map(|archive_after_text| {
             IdleLength::parse(archive_after_text)
                 .ok_or_else(|| AppError::Validation(String::from(IDLE_LENGTH_HINT)))
+        })
+        .transpose()
+}
+
+fn parse_on_enter(automation_text: Option<&str>) -> Result<Option<ListEntryAutomation>, AppError> {
+    automation_text
+        .map(|automation_text| {
+            ListEntryAutomation::parse(automation_text).ok_or_else(|| {
+                AppError::Validation(String::from("onEnter is startClock, completeTasks or null"))
+            })
         })
         .transpose()
 }
@@ -49,6 +64,11 @@ pub async fn patch_list(
             .archive_after
             .map(|archive_after_text| parse_archive_after(archive_after_text.as_deref()))
             .transpose()?,
+        on_enter_change: patch_request
+            .on_enter
+            .map(|automation_text| parse_on_enter(automation_text.as_deref()))
+            .transpose()?,
+        stops_clock_on_leave: patch_request.stops_clock_on_leave,
     };
     let board = UpdateBoardList::new(&app_state.db_pool)
         .execute(

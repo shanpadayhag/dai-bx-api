@@ -1,8 +1,11 @@
 use uuid::Uuid;
 
 use crate::core::utc_instant::UtcInstant;
+use crate::features::boards::entities::board::Board;
+use crate::features::cards::entities::move_effects::{MoveEffectCounts, MoveEffects};
 use crate::features::cards::error::CardError;
 
+const UNDO_WINDOW_MILLIS: i64 = 120_000;
 pub const CARD_MOVE_PAGE_LIMIT_DEFAULT: i64 = 50;
 const CARD_MOVE_PAGE_LIMIT_MAX: i64 = 50;
 
@@ -15,9 +18,27 @@ pub enum CardMoveReason {
     ArchivedIdle,
     ArchivedByHand,
     Restored,
+    Undone,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AutomationScope {
+    Nothing,
+    StopOnly,
+    Everything,
 }
 
 impl CardMoveReason {
+    pub fn automation_scope(self) -> AutomationScope {
+        match self {
+            Self::ByHand => AutomationScope::Everything,
+            Self::Finished | Self::Schedule | Self::ArchivedByHand => AutomationScope::StopOnly,
+            Self::Started | Self::ArchivedIdle | Self::Restored | Self::Undone => {
+                AutomationScope::Nothing
+            }
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::ByHand => "by_hand",
@@ -27,6 +48,7 @@ impl CardMoveReason {
             Self::ArchivedIdle => "archived_idle",
             Self::ArchivedByHand => "archived_by_hand",
             Self::Restored => "restored",
+            Self::Undone => "undone",
         }
     }
 
@@ -39,6 +61,7 @@ impl CardMoveReason {
             Self::ArchivedIdle,
             Self::ArchivedByHand,
             Self::Restored,
+            Self::Undone,
         ]
         .into_iter()
         .find(|reason| reason.as_str() == stored_reason)
@@ -68,10 +91,12 @@ pub struct NewCardMove<'a> {
     pub from_list_id: Option<Uuid>,
     pub to_list_id: Option<Uuid>,
     pub cause: &'a MoveCause,
+    pub effects: Option<&'a MoveEffects>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordedCardMove {
+    pub id: Uuid,
     pub user_id: Uuid,
     pub from_list_name: Option<String>,
     pub to_list_name: Option<String>,
@@ -85,6 +110,37 @@ pub struct CardMove {
     pub to_list_name: Option<String>,
     pub reason: CardMoveReason,
     pub task_title: Option<String>,
+    pub effects: Option<MoveEffects>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UndoCandidate {
+    pub board_id: Uuid,
+    pub moved_at: UtcInstant,
+    pub effects: Option<MoveEffects>,
+    pub is_newest: bool,
+}
+
+impl UndoCandidate {
+    pub fn into_undoable_effects(self, now: UtcInstant) -> Result<MoveEffects, CardError> {
+        let refuse = |refusal: &str| Err(CardError::Conflict(refusal.to_owned()));
+        if !self.is_newest {
+            return refuse("This card has moved again.");
+        }
+        let Some(effects) = self.effects else {
+            return refuse("This move has nothing to undo.");
+        };
+        if now.unix_millis() - self.moved_at.unix_millis() > UNDO_WINDOW_MILLIS {
+            return refuse("It’s too late to undo this move.");
+        }
+        Ok(effects)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MovedCard {
+    pub board: Board,
+    pub effect_counts: Option<MoveEffectCounts>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,6 +183,23 @@ impl MovePage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_some_moves_run_a_column_s_automations() {
+        for (reason, automation_scope) in [
+            (CardMoveReason::ByHand, AutomationScope::Everything),
+            (CardMoveReason::Finished, AutomationScope::StopOnly),
+            (CardMoveReason::Schedule, AutomationScope::StopOnly),
+            (CardMoveReason::ArchivedByHand, AutomationScope::StopOnly),
+            (CardMoveReason::Started, AutomationScope::Nothing),
+            (CardMoveReason::ArchivedIdle, AutomationScope::Nothing),
+            (CardMoveReason::Restored, AutomationScope::Nothing),
+            (CardMoveReason::Undone, AutomationScope::Nothing),
+        ] {
+            assert_eq!(reason.automation_scope(), automation_scope, "{reason:?}");
+            assert_eq!(CardMoveReason::from_stored(reason.as_str()), Some(reason));
+        }
+    }
 
     #[test]
     fn reads_back_every_stored_reason() {

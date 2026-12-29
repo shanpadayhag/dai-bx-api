@@ -267,6 +267,21 @@ impl PostgresTaskGroupSource {
         .await
     }
 
+    pub async fn lock_in_id_order(
+        &self,
+        executor: impl PgExecutor<'_>,
+        user_id: Uuid,
+        task_group_ids: &[Uuid],
+    ) -> Result<Vec<Uuid>, sqlx::Error> {
+        sqlx::query_scalar!(
+            "SELECT id FROM task_groups WHERE id = ANY($1) AND user_id = $2 ORDER BY id FOR UPDATE",
+            task_group_ids,
+            user_id,
+        )
+        .fetch_all(executor)
+        .await
+    }
+
     pub async fn insert(
         &self,
         executor: impl PgExecutor<'_>,

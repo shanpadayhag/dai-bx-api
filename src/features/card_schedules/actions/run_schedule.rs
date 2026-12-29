@@ -7,7 +7,7 @@ use crate::features::activity::entities::activity_entry::{
 };
 use crate::features::card_schedules::data_sources::postgres::card_schedule_source::PostgresCardScheduleSource;
 use crate::features::card_schedules::data_sources::postgres::schedule_run_source::PostgresScheduleRunSource;
-use crate::features::card_schedules::entities::card_schedule::CardSchedule;
+use crate::features::card_schedules::entities::card_schedule::{CardSchedule, LockedSchedule};
 use crate::features::card_schedules::entities::schedule_run::{
     NewScheduleRun, RunRequest, RunTiming,
 };
@@ -37,9 +37,13 @@ impl RunSchedule {
         &self,
         connection: &mut PgConnection,
         user_id: Uuid,
-        card_schedule: CardSchedule,
+        locked_schedule: LockedSchedule,
         run_request: RunRequest,
     ) -> Result<CardSchedule, ScheduleError> {
+        let LockedSchedule {
+            card_schedule,
+            locked_group_ids,
+        } = locked_schedule;
         let schedule_id = card_schedule.id;
         let target_list_id = card_schedule.target_list_id.ok_or_else(|| {
             ScheduleError::Invalid(String::from("Its column was deleted. Pick another."))
@@ -64,6 +68,7 @@ impl RunSchedule {
                     card_schedule.board_id,
                     card_schedule.card_id,
                     target_list_id,
+                    locked_group_ids.as_deref(),
                     &MoveCause::without_task(CardMoveReason::Schedule, run_request.now),
                 )
                 .await?;
@@ -117,7 +122,7 @@ mod tests {
 
     use super::*;
     use crate::core::utc_instant::UtcInstant;
-    use crate::features::card_schedules::actions::lock_schedule::LockSchedule;
+    use crate::features::card_schedules::actions::lock_schedule_for_run::LockScheduleForRun;
     use crate::features::card_schedules::data_sources::postgres::card_schedule_source::tests::{
         instant, new_schedule, seed_card, seed_schedule, seed_user_id, weekly_settings,
     };
@@ -134,7 +139,7 @@ mod tests {
         now: UtcInstant,
     ) -> CardSchedule {
         let mut run_transaction = db_pool.begin().await.expect("a transaction");
-        let locked_schedule = LockSchedule::new()
+        let locked_schedule = LockScheduleForRun::new()
             .execute(&mut run_transaction, user_id, schedule_id)
             .await
             .expect("the schedule should lock");

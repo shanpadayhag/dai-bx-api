@@ -79,6 +79,7 @@ impl<'a> ArchiveIdleCards<'a> {
                 &mut archive_transaction,
                 board_summary.id,
                 idle_card.card_id,
+                None,
                 CardArchive {
                     archived_at: now,
                     how: ArchiveHow::Idle,

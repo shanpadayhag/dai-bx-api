@@ -1,7 +1,7 @@
 use sqlx::PgPool;
 
 use crate::core::utc_instant::UtcInstant;
-use crate::features::card_schedules::actions::lock_schedule::LockSchedule;
+use crate::features::card_schedules::actions::lock_schedule_for_run::LockScheduleForRun;
 use crate::features::card_schedules::actions::run_schedule::RunSchedule;
 use crate::features::card_schedules::data_sources::postgres::card_schedule_source::PostgresCardScheduleSource;
 use crate::features::card_schedules::entities::card_schedule::DueSchedule;
@@ -12,7 +12,7 @@ use crate::features::card_schedules::error::ScheduleError;
 
 pub struct RunDueSchedules<'a> {
     db_pool: &'a PgPool,
-    lock_schedule: LockSchedule,
+    lock_schedule_for_run: LockScheduleForRun,
     run_schedule: RunSchedule,
     postgres_card_schedule_source: PostgresCardScheduleSource,
 }
@@ -21,7 +21,7 @@ impl<'a> RunDueSchedules<'a> {
     pub fn new(db_pool: &'a PgPool) -> Self {
         Self {
             db_pool,
-            lock_schedule: LockSchedule::new(),
+            lock_schedule_for_run: LockScheduleForRun::new(),
             run_schedule: RunSchedule::new(),
             postgres_card_schedule_source: PostgresCardScheduleSource,
         }
@@ -57,7 +57,7 @@ impl<'a> RunDueSchedules<'a> {
     ) -> Result<bool, ScheduleError> {
         let mut run_transaction = self.db_pool.begin().await?;
         let locked_schedule = match self
-            .lock_schedule
+            .lock_schedule_for_run
             .execute(
                 &mut run_transaction,
                 due_schedule.user_id,
@@ -68,10 +68,14 @@ impl<'a> RunDueSchedules<'a> {
             Err(ScheduleError::NotFound) => return Ok(false),
             locked_result => locked_result?,
         };
-        if !locked_schedule.is_due(now) {
+        if !locked_schedule.card_schedule.is_due(now) {
             return Ok(false);
         }
-        let Some(occurrence_at) = locked_schedule.timing.latest_run_at_or_before(now) else {
+        let Some(occurrence_at) = locked_schedule
+            .card_schedule
+            .timing
+            .latest_run_at_or_before(now)
+        else {
             return Ok(false);
         };
         self.run_schedule

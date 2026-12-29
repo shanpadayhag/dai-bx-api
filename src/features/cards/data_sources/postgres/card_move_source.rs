@@ -1,10 +1,12 @@
 use sqlx::PgExecutor;
+use sqlx::types::Json;
 use uuid::Uuid;
 
 use crate::core::utc_instant::UtcInstant;
 use crate::features::cards::entities::card_move::{
-    CardMove, CardMoveReason, NewCardMove, RecordedCardMove,
+    CardMove, CardMoveReason, NewCardMove, RecordedCardMove, UndoCandidate,
 };
+use crate::features::cards::entities::move_effects::MoveEffects;
 
 #[derive(Default)]
 pub struct PostgresCardMoveSource;
@@ -23,7 +25,7 @@ impl PostgresCardMoveSource {
                  RETURNING id, user_id
              )
              INSERT INTO card_moves
-                 (id, user_id, card_id, moved_at, from_list_name, to_list_name, reason, task_title)
+                 (id, user_id, card_id, moved_at, from_list_name, to_list_name, reason, task_title, effects)
              SELECT $1,
                     moved_card.user_id,
                     moved_card.id,
@@ -31,9 +33,10 @@ impl PostgresCardMoveSource {
                     (SELECT name FROM board_lists WHERE id = $3),
                     (SELECT name FROM board_lists WHERE id = $4),
                     $6,
-                    $7
+                    $7,
+                    $8
              FROM moved_card
-             RETURNING user_id, from_list_name, to_list_name",
+             RETURNING id, user_id, from_list_name, to_list_name",
             Uuid::now_v7(),
             new_card_move.card_id,
             new_card_move.from_list_id,
@@ -41,14 +44,84 @@ impl PostgresCardMoveSource {
             new_card_move.cause.moved_at.unix_millis(),
             new_card_move.cause.reason.as_str(),
             new_card_move.cause.task_title.as_deref(),
+            new_card_move.effects.map(Json) as Option<Json<&MoveEffects>>,
         )
         .fetch_optional(executor)
         .await?;
         Ok(recorded_row.map(|recorded_row| RecordedCardMove {
+            id: recorded_row.id,
             user_id: recorded_row.user_id,
             from_list_name: recorded_row.from_list_name,
             to_list_name: recorded_row.to_list_name,
         }))
+    }
+
+    pub async fn find_undo_candidate(
+        &self,
+        executor: impl PgExecutor<'_>,
+        user_id: Uuid,
+        card_id: Uuid,
+        move_id: Uuid,
+    ) -> Result<Option<UndoCandidate>, sqlx::Error> {
+        let move_row = sqlx::query!(
+            r#"SELECT cards.board_id,
+                      (extract(epoch FROM card_moves.moved_at) * 1000)::bigint AS "moved_at_millis!",
+                      card_moves.reason,
+                      card_moves.effects AS "effects: Json<MoveEffects>",
+                      NOT EXISTS (
+                          SELECT FROM card_moves AS newer_moves
+                          WHERE newer_moves.card_id = $2 AND newer_moves.id > $3
+                      ) AS "is_newest!"
+               FROM card_moves
+               JOIN cards ON cards.id = card_moves.card_id
+               WHERE card_moves.id = $3 AND card_moves.card_id = $2 AND card_moves.user_id = $1"#,
+            user_id,
+            card_id,
+            move_id,
+        )
+        .fetch_optional(executor)
+        .await?;
+        Ok(move_row.map(|move_row| UndoCandidate {
+            board_id: move_row.board_id,
+            moved_at: UtcInstant::from_unix_millis(move_row.moved_at_millis),
+            effects: move_row
+                .effects
+                .filter(|_| move_row.reason == CardMoveReason::ByHand.as_str())
+                .map(|Json(effects)| effects),
+            is_newest: move_row.is_newest,
+        }))
+    }
+
+    pub async fn list_undo_group_ids(
+        &self,
+        executor: impl PgExecutor<'_>,
+        user_id: Uuid,
+        card_id: Uuid,
+        effects: &MoveEffects,
+    ) -> Result<Vec<Uuid>, sqlx::Error> {
+        let stopped_event_ids: Vec<Uuid> = effects
+            .stopped_events
+            .iter()
+            .map(|stopped_event| stopped_event.event_id)
+            .collect();
+        sqlx::query_scalar!(
+            "SELECT DISTINCT tasks.group_id
+             FROM tasks
+             WHERE tasks.user_id = $1
+               AND (tasks.card_id = $2
+                    OR tasks.id = ANY($3)
+                    OR tasks.id IN (
+                        SELECT calendar_events.task_id
+                        FROM calendar_events
+                        WHERE calendar_events.id = ANY($4)
+                    ))",
+            user_id,
+            card_id,
+            &effects.completed_task_ids,
+            &stopped_event_ids,
+        )
+        .fetch_all(executor)
+        .await
     }
 
     pub async fn list_for_card(
@@ -64,7 +137,8 @@ impl PostgresCardMoveSource {
                       from_list_name,
                       to_list_name,
                       reason,
-                      task_title
+                      task_title,
+                      effects AS "effects: Json<MoveEffects>"
                FROM card_moves
                WHERE card_id = $1 AND ($2::uuid IS NULL OR id < $2)
                ORDER BY id DESC
@@ -87,6 +161,7 @@ impl PostgresCardMoveSource {
                     to_list_name: move_row.to_list_name,
                     reason,
                     task_title: move_row.task_title,
+                    effects: move_row.effects.map(|Json(effects)| effects),
                 })
             })
             .collect()
@@ -128,6 +203,7 @@ mod tests {
                         from_list_id: Some(from_list_id),
                         to_list_id: Some(to_list_id),
                         cause: move_cause,
+                        effects: None,
                     },
                 )
                 .await

@@ -5,8 +5,8 @@ use uuid::Uuid;
 use crate::core::wall_clock::{WallClockWindow, format_wall_clock_time};
 use crate::features::task_groups::entities::uncheck_cutoffs::UncheckCutoffs;
 use crate::features::tasks::entities::task::{
-    CompletedLinkedTask, NewTask, Task, TaskCard, TaskChanges, TaskDue, TaskPlanning, TaskPriority,
-    TrackableTask,
+    ChangedCardTask, CompletedLinkedTask, NewTask, Task, TaskCard, TaskChanges, TaskDue,
+    TaskPlanning, TaskPriority, TrackableTask,
 };
 
 pub struct TaskPlanningColumns {
@@ -294,6 +294,95 @@ impl PostgresTaskSource {
             task_id,
             task_group_id,
             uncheck_cutoff_millis,
+        )
+        .fetch_all(executor)
+        .await
+    }
+
+    pub async fn complete_card_tasks(
+        &self,
+        executor: impl PgExecutor<'_>,
+        card_id: Uuid,
+        locked_group_ids: &[Uuid],
+        uncheck_cutoffs: &UncheckCutoffs,
+    ) -> Result<Vec<ChangedCardTask>, sqlx::Error> {
+        sqlx::query_as!(
+            ChangedCardTask,
+            r#"WITH RECURSIVE open_tasks AS (
+                 SELECT tasks.id, tasks.parent_id, tasks.card_id
+                 FROM tasks
+                 LEFT JOIN unnest($3::uuid[], $4::bigint[])
+                      AS uncheck_cutoffs(group_id, cutoff_millis)
+                      ON uncheck_cutoffs.group_id = tasks.group_id
+                 WHERE tasks.group_id = ANY($2)
+                   AND (tasks.completed_at
+                        >= coalesce(to_timestamp(uncheck_cutoffs.cutoff_millis / 1000.0),
+                                    '-infinity')) IS NOT TRUE
+             ),
+             card_tasks AS (
+                 SELECT id FROM open_tasks WHERE card_id = $1
+                 UNION
+                 SELECT open_tasks.id
+                 FROM open_tasks
+                 JOIN card_tasks ON open_tasks.parent_id = card_tasks.id
+             )
+             UPDATE tasks
+             SET completed_at = now(), updated_at = now()
+             WHERE id IN (SELECT id FROM card_tasks)
+             RETURNING id,
+                       (card_id IS NOT DISTINCT FROM $1) AS "is_linked!",
+                       (parent_id IS NOT NULL) AS "is_subtask!""#,
+            card_id,
+            locked_group_ids,
+            &uncheck_cutoffs.group_ids,
+            &uncheck_cutoffs.cutoff_millis,
+        )
+        .fetch_all(executor)
+        .await
+    }
+
+    pub async fn reopen_card_tasks(
+        &self,
+        executor: impl PgExecutor<'_>,
+        card_id: Uuid,
+        task_ids: &[Uuid],
+        locked_group_ids: &[Uuid],
+        uncheck_cutoffs: &UncheckCutoffs,
+    ) -> Result<Vec<ChangedCardTask>, sqlx::Error> {
+        sqlx::query_as!(
+            ChangedCardTask,
+            r#"WITH RECURSIVE done_tasks AS (
+                 SELECT tasks.id, tasks.parent_id
+                 FROM tasks
+                 LEFT JOIN unnest($4::uuid[], $5::bigint[])
+                      AS uncheck_cutoffs(group_id, cutoff_millis)
+                      ON uncheck_cutoffs.group_id = tasks.group_id
+                 WHERE tasks.group_id = ANY($3)
+                   AND tasks.completed_at
+                       >= coalesce(to_timestamp(uncheck_cutoffs.cutoff_millis / 1000.0),
+                                   '-infinity')
+             ),
+             kept_tasks AS (
+                 SELECT id FROM done_tasks WHERE id <> ALL($2)
+                 UNION
+                 SELECT done_tasks.id
+                 FROM done_tasks
+                 JOIN kept_tasks ON done_tasks.parent_id = kept_tasks.id
+             )
+             UPDATE tasks
+             SET completed_at = NULL, updated_at = now()
+             WHERE id = ANY($2)
+               AND group_id = ANY($3)
+               AND completed_at IS NOT NULL
+               AND id NOT IN (SELECT id FROM kept_tasks)
+             RETURNING id,
+                       (card_id IS NOT DISTINCT FROM $1) AS "is_linked!",
+                       (parent_id IS NOT NULL) AS "is_subtask!""#,
+            card_id,
+            task_ids,
+            locked_group_ids,
+            &uncheck_cutoffs.group_ids,
+            &uncheck_cutoffs.cutoff_millis,
         )
         .fetch_all(executor)
         .await

@@ -85,6 +85,7 @@ impl CompleteTaskInTransaction {
                     finishing_task.card_id,
                     TriggerEvent::Finished {
                         uncheck_cutoffs: &uncheck_cutoffs,
+                        locked_group_id: task_group_details.id,
                     },
                     Some(&finishing_task.name),
                     now,

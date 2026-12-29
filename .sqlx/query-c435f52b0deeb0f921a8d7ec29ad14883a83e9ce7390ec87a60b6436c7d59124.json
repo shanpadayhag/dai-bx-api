@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id,\n                      (extract(epoch FROM moved_at) * 1000)::bigint AS \"moved_at_millis!\",\n                      from_list_name,\n                      to_list_name,\n                      reason,\n                      task_title\n               FROM card_moves\n               WHERE card_id = $1 AND ($2::uuid IS NULL OR id < $2)\n               ORDER BY id DESC\n               LIMIT $3",
+  "query": "SELECT id,\n                      (extract(epoch FROM moved_at) * 1000)::bigint AS \"moved_at_millis!\",\n                      from_list_name,\n                      to_list_name,\n                      reason,\n                      task_title,\n                      effects AS \"effects: Json<MoveEffects>\"\n               FROM card_moves\n               WHERE card_id = $1 AND ($2::uuid IS NULL OR id < $2)\n               ORDER BY id DESC\n               LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -63,6 +63,17 @@
             "name": "task_title"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "effects: Json<MoveEffects>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "card_moves",
+            "name": "effects"
+          }
+        }
       }
     ],
     "parameters": {
@@ -78,8 +89,9 @@
       true,
       true,
       false,
+      true,
       true
     ]
   },
-  "hash": "542aa1faadd367046af2a2452646857cb8bb7b35f21f17beff6874edbffd4adb"
+  "hash": "c435f52b0deeb0f921a8d7ec29ad14883a83e9ce7390ec87a60b6436c7d59124"
 }

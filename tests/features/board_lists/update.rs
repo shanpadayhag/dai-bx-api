@@ -152,3 +152,118 @@ async fn answers_not_found_for_someone_else_s_archive_after(db_pool: PgPool) {
 
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
+
+async fn patch_automations(
+    db_pool: &PgPool,
+    signed_in_person: &crate::support::SignedInPerson,
+    list_id: &str,
+    automation_changes: serde_json::Value,
+) -> axum::response::Response {
+    patch_json_with_cookies(
+        build_test_app(db_pool.clone()),
+        &format!("/lists/{list_id}"),
+        automation_changes,
+        &signed_in_person.session_cookies,
+    )
+    .await
+}
+
+fn automations_of(board: &serde_json::Value, list_name: &str) -> serde_json::Value {
+    let board_list = board["lists"]
+        .as_array()
+        .and_then(|lists| lists.iter().find(|list| list["name"] == list_name))
+        .expect("the list should be on the board");
+    json!([board_list["onEnter"], board_list["stopsClockOnLeave"]])
+}
+
+#[sqlx::test]
+async fn sets_changes_and_clears_a_list_s_automations(db_pool: PgPool) {
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    let board = board_with_lists(&db_pool, &signed_in_person, &["Backlog", "Doing"]).await;
+    let doing_list_id = list_id(&board, "Doing").to_owned();
+    assert_eq!(automations_of(&board, "Doing"), json!([null, false]));
+
+    let mut automation_steps = Vec::new();
+    for automation_changes in [
+        json!({ "onEnter": "startClock", "stopsClockOnLeave": true }),
+        json!({ "onEnter": "completeTasks" }),
+        json!({ "name": "In progress" }),
+        json!({ "name": "Doing", "stopsClockOnLeave": false }),
+        json!({ "onEnter": null }),
+    ] {
+        let response = patch_automations(
+            &db_pool,
+            &signed_in_person,
+            &doing_list_id,
+            automation_changes,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let patched_board = response_json(response).await;
+        assert_eq!(
+            automations_of(&patched_board, "Backlog"),
+            json!([null, false])
+        );
+        let patched_name = patched_board["lists"][1]["name"]
+            .as_str()
+            .expect("a list name")
+            .to_owned();
+        automation_steps.push(automations_of(&patched_board, &patched_name));
+    }
+
+    assert_eq!(
+        automation_steps,
+        vec![
+            json!(["startClock", true]),
+            json!(["completeTasks", true]),
+            json!(["completeTasks", true]),
+            json!(["completeTasks", false]),
+            json!([null, false]),
+        ]
+    );
+}
+
+#[sqlx::test]
+async fn refuses_an_unknown_automation(db_pool: PgPool) {
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    let board = board_with_lists(&db_pool, &signed_in_person, &["Doing"]).await;
+
+    for refused_changes in [
+        json!({ "onEnter": "stopClock" }),
+        json!({ "onEnter": "" }),
+        json!({ "onEnter": 3 }),
+        json!({ "stopsClockOnLeave": "yes" }),
+        json!({ "stopsClockOnLeave": null }),
+    ] {
+        let response = patch_automations(
+            &db_pool,
+            &signed_in_person,
+            list_id(&board, "Doing"),
+            refused_changes.clone(),
+        )
+        .await;
+
+        assert_eq!(
+            response.status(),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{refused_changes}"
+        );
+    }
+}
+
+#[sqlx::test]
+async fn answers_not_found_for_someone_else_s_automations(db_pool: PgPool) {
+    let owner = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
+    let board = board_with_lists(&db_pool, &owner, &["Doing"]).await;
+
+    let response = patch_automations(
+        &db_pool,
+        &other_person,
+        list_id(&board, "Doing"),
+        json!({ "onEnter": "startClock" }),
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}

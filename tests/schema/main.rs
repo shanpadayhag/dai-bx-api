@@ -5,6 +5,7 @@ mod board_schema;
 mod calendar_schema;
 mod card_schedules_schema;
 mod card_triggers_schema;
+mod column_automations_schema;
 mod data_api_exposure;
 mod group_schedules_schema;
 mod moved_sign_in_data;

@@ -3,13 +3,13 @@ use uuid::Uuid;
 
 use crate::core::utc_instant::UtcInstant;
 use crate::features::cards::actions::archive_card_in_transaction::ArchiveCardInTransaction;
-use crate::features::cards::actions::lock_board_of_card::LockBoardOfCard;
+use crate::features::cards::actions::lock_card_for_move::LockCardForMove;
 use crate::features::cards::entities::card_archive::{ArchiveHow, CardArchive};
 use crate::features::cards::error::CardError;
 
 pub struct ArchiveCard<'a> {
     db_pool: &'a PgPool,
-    lock_board_of_card: LockBoardOfCard,
+    lock_card_for_move: LockCardForMove,
     archive_card_in_transaction: ArchiveCardInTransaction,
 }
 
@@ -17,7 +17,7 @@ impl<'a> ArchiveCard<'a> {
     pub fn new(db_pool: &'a PgPool) -> Self {
         Self {
             db_pool,
-            lock_board_of_card: LockBoardOfCard::new(),
+            lock_card_for_move: LockCardForMove::new(),
             archive_card_in_transaction: ArchiveCardInTransaction::new(),
         }
     }
@@ -29,15 +29,16 @@ impl<'a> ArchiveCard<'a> {
         now: UtcInstant,
     ) -> Result<(), CardError> {
         let mut archive_transaction = self.db_pool.begin().await?;
-        let board_summary = self
-            .lock_board_of_card
+        let locked_card = self
+            .lock_card_for_move
             .execute(&mut archive_transaction, user_id, card_id)
             .await?;
         self.archive_card_in_transaction
             .execute(
                 &mut archive_transaction,
-                board_summary.id,
+                locked_card.board_summary.id,
                 card_id,
+                locked_card.locked_group_ids.as_deref(),
                 CardArchive {
                     archived_at: now,
                     how: ArchiveHow::ByHand,

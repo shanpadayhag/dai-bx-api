@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE calendar_events\n             SET ends_at = NULL, finished_at = NULL, updated_at = now()\n             FROM unnest($2::uuid[], $3::bigint[]) AS stopped_events(id, ends_at_millis)\n             WHERE calendar_events.id = stopped_events.id\n               AND calendar_events.user_id = $1\n               AND (extract(epoch FROM calendar_events.ends_at) * 1000)::bigint\n                   = stopped_events.ends_at_millis\n               AND (calendar_events.card_id = $4\n                    OR EXISTS (\n                        SELECT FROM tasks\n                        LEFT JOIN unnest($6::uuid[], $7::bigint[])\n                             AS uncheck_cutoffs(group_id, cutoff_millis)\n                             ON uncheck_cutoffs.group_id = tasks.group_id\n                        WHERE tasks.id = calendar_events.task_id\n                          AND tasks.group_id = ANY($5)\n                          AND (tasks.completed_at\n                               >= coalesce(to_timestamp(uncheck_cutoffs.cutoff_millis / 1000.0),\n                                           '-infinity')) IS NOT TRUE\n                    ))\n               AND NOT EXISTS (\n                   SELECT FROM calendar_events AS running_events\n                   WHERE running_events.ends_at IS NULL\n                     AND (running_events.task_id = calendar_events.task_id\n                          OR running_events.card_id = calendar_events.card_id)\n               )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Int8Array",
+        "Uuid",
+        "UuidArray",
+        "UuidArray",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cf145aadbe13efb0d53ccf7ca730e2dcf1c547c86e7b4d7b404c2298f13513cf"
+}

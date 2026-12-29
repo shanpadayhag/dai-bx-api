@@ -7,6 +7,7 @@ pub mod list_next_moves;
 pub mod list_schedule_runs;
 pub mod list_scheduled_moves;
 pub mod lock_schedule;
+pub mod lock_schedule_for_run;
 pub mod pause_schedules_into_list;
 pub mod pause_schedules_of_archived_card;
 pub mod place_schedule_block;

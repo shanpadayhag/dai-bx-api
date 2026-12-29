@@ -14,6 +14,8 @@ use crate::calendar_events::create::{create_planned_event, event_id, post_event}
 use crate::card_schedules::create::{
     board_with_review_card, create_schedule, once_at, schedule_id, weekly_review,
 };
+use crate::cards::automations::set_automations;
+use crate::cards::history::drag_card;
 use crate::categories::update::find_category_id;
 use crate::notifications::devices::register_device_id;
 use crate::support::{
@@ -35,6 +37,7 @@ struct AccountRecords {
     board_id: String,
     list_id: String,
     card_id: String,
+    move_id: String,
     property_id: String,
     option_id: String,
     schedule_id: String,
@@ -212,6 +215,7 @@ fn app_routes() -> Vec<AppRoute> {
         owned(Method::POST, "/cards/{card_id}/archive"),
         owned(Method::POST, "/cards/{card_id}/restore"),
         owned(Method::GET, "/cards/{card_id}/history"),
+        owned(Method::POST, "/cards/{card_id}/moves/{move_id}/undo"),
         owned_with(
             Method::PUT,
             "/cards/{card_id}/values/{property_id}",
@@ -304,6 +308,7 @@ fn filled_path(app_route: &AppRoute, records: &AccountRecords) -> String {
         .replace("{board_id}", &records.board_id)
         .replace("{list_id}", &records.list_id)
         .replace("{card_id}", &records.card_id)
+        .replace("{move_id}", &records.move_id)
         .replace("{property_id}", &records.property_id)
         .replace("{option_id}", &records.option_id)
         .replace("{schedule_id}", &records.schedule_id)
@@ -374,11 +379,30 @@ async fn create_account_records(
     assert_eq!(series_response.status(), StatusCode::CREATED);
     let created_series = response_json(series_response).await;
     let running_item = start_task(db_pool, signed_in_person, &task_id).await;
+    set_automations(
+        db_pool,
+        signed_in_person,
+        &scheduled_card.to_do_list_id,
+        json!({ "onEnter": "startClock" }),
+    )
+    .await;
+    let moved_board = drag_card(
+        db_pool,
+        signed_in_person,
+        &scheduled_card.card_id,
+        &scheduled_card.to_do_list_id,
+        0,
+    )
+    .await;
     let device_id = register_device_id(db_pool, signed_in_person, "private-phone").await;
     AccountRecords {
         board_id: board_id(&board).to_owned(),
         list_id: scheduled_card.to_do_list_id,
         card_id: scheduled_card.card_id,
+        move_id: moved_board["moveEffects"]["moveId"]
+            .as_str()
+            .expect("a move id")
+            .to_owned(),
         property_id: property_id(&board, "Size").to_owned(),
         option_id: option_id(&board, "Size", "Small").to_owned(),
         schedule_id: schedule_id(&created_schedule).to_owned(),

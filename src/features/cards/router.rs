@@ -4,8 +4,8 @@ use axum::routing::{get, post, put};
 use crate::core::state::AppState;
 use crate::features::cards::handlers::{
     delete_card, delete_card_value, get_archived_cards, get_card, get_card_history, patch_card,
-    post_card_archive, post_card_move, post_card_restore, post_list_cards, put_card_triggers,
-    put_card_value,
+    post_card_archive, post_card_move, post_card_move_undo, post_card_restore, post_list_cards,
+    put_card_triggers, put_card_value,
 };
 
 pub fn router() -> Router<AppState> {
@@ -27,6 +27,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/cards/{card_id}/move",
             post(post_card_move::post_card_move),
+        )
+        .route(
+            "/cards/{card_id}/moves/{move_id}/undo",
+            post(post_card_move_undo::post_card_move_undo),
         )
         .route(
             "/cards/{card_id}/triggers",
