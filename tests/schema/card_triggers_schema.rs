@@ -5,12 +5,12 @@ use crate::support::{count_rows, seed_user};
 
 const NEW_TABLES: [&str; 2] = ["card_triggers", "card_moves"];
 
-struct SeededOwner {
-    user_id: Uuid,
-    board_id: Uuid,
-    doing_list_id: Uuid,
-    done_list_id: Uuid,
-    card_id: Uuid,
+pub struct SeededOwner {
+    pub user_id: Uuid,
+    pub board_id: Uuid,
+    pub doing_list_id: Uuid,
+    pub done_list_id: Uuid,
+    pub card_id: Uuid,
 }
 
 async fn seed_list(
@@ -34,7 +34,7 @@ async fn seed_list(
     .expect("seed board list insert should succeed")
 }
 
-async fn seed_owner(db_pool: &PgPool, email: &str) -> SeededOwner {
+pub async fn seed_owner(db_pool: &PgPool, email: &str) -> SeededOwner {
     let user_id = seed_user(db_pool, email).await;
     let board_id: Uuid = sqlx::query_scalar(
         "INSERT INTO boards (id, user_id, name) VALUES (gen_random_uuid(), $1, 'Projects')

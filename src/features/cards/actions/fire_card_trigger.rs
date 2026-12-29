@@ -1,3 +1,5 @@
+use std::slice;
+
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -41,7 +43,9 @@ impl FireCardTrigger {
             .lock_board_of_card
             .execute(&mut *connection, user_id, card_id)
             .await?;
-        if let TriggerEvent::Finished { uncheck_cutoffs } = trigger_event
+        if let TriggerEvent::Finished {
+            uncheck_cutoffs, ..
+        } = trigger_event
             && self
                 .postgres_card_source
                 .has_open_linked_tasks(&mut *connection, card_id, uncheck_cutoffs)
@@ -65,12 +69,19 @@ impl FireCardTrigger {
             task_title: task_title.map(str::to_owned),
             moved_at: now,
         };
+        let locked_group_id = match trigger_event {
+            TriggerEvent::Started => None,
+            TriggerEvent::Finished {
+                locked_group_id, ..
+            } => Some(locked_group_id),
+        };
         self.move_card_to_list_top
             .execute(
                 &mut *connection,
                 board_summary.id,
                 card_id,
                 target_list_id,
+                locked_group_id.as_ref().map(slice::from_ref),
                 &move_cause,
             )
             .await
@@ -100,6 +111,7 @@ mod tests {
             TriggerKind::Started => TriggerEvent::Started,
             TriggerKind::Finished => TriggerEvent::Finished {
                 uncheck_cutoffs: &uncheck_cutoffs,
+                locked_group_id: Uuid::now_v7(),
             },
         };
         let mut fire_transaction = db_pool.begin().await.expect("a transaction");

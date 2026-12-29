@@ -20,7 +20,10 @@ impl TriggerKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TriggerEvent<'a> {
     Started,
-    Finished { uncheck_cutoffs: &'a UncheckCutoffs },
+    Finished {
+        uncheck_cutoffs: &'a UncheckCutoffs,
+        locked_group_id: Uuid,
+    },
 }
 
 impl TriggerEvent<'_> {

@@ -7,9 +7,9 @@ use crate::core::error::AppError;
 use crate::core::request_time_zone::RequestTimeZone;
 use crate::core::state::AppState;
 use crate::core::utc_instant::UtcInstant;
-use crate::features::boards::responses::board_response::BoardResponse;
 use crate::features::cards::actions::move_card::MoveCard;
 use crate::features::cards::entities::card::{CardPlace, validate_card_position};
+use crate::features::cards::responses::moved_card_response::MovedCardResponse;
 use crate::features::throttling::entities::write_session::WriteSession;
 
 #[derive(Deserialize)]
@@ -29,13 +29,13 @@ pub async fn post_card_move(
     request_time_zone: RequestTimeZone,
     Path(card_id_text): Path<String>,
     Json(move_request): Json<PostCardMoveRequest>,
-) -> Result<Json<BoardResponse>, AppError> {
+) -> Result<Json<MovedCardResponse>, AppError> {
     let card_id = parse_id(&card_id_text)?;
     let requested_place = CardPlace {
         list_id: parse_id(&move_request.list_id)?,
         position: validate_card_position(move_request.position)?,
     };
-    let board = MoveCard::new(&app_state.db_pool)
+    let moved_card = MoveCard::new(&app_state.db_pool)
         .execute(
             write_session.user_id,
             card_id,
@@ -44,5 +44,5 @@ pub async fn post_card_move(
             UtcInstant::now(),
         )
         .await?;
-    Ok(Json(board.into()))
+    Ok(Json(moved_card.into()))
 }

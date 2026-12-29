@@ -6,6 +6,7 @@ use crate::features::boards::entities::board::{
     Board, BoardCard, BoardList, BoardProperty, BoardPropertyKind, BoardSummary, CardValue,
     CardValueContent, PropertyOption,
 };
+use crate::features::boards::entities::list_entry_automation::ListEntryAutomation;
 
 #[derive(Debug, Serialize)]
 pub struct BoardSummaryResponse {
@@ -20,6 +21,8 @@ pub struct BoardListResponse {
     pub name: String,
     pub position: i32,
     pub archive_after: Option<String>,
+    pub on_enter: Option<&'static str>,
+    pub stops_clock_on_leave: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -101,6 +104,8 @@ impl From<BoardList> for BoardListResponse {
             name: board_list.name,
             position: board_list.position,
             archive_after: board_list.archive_after.map(IdleLength::to_text),
+            on_enter: board_list.on_enter.map(ListEntryAutomation::to_text),
+            stops_clock_on_leave: board_list.stops_clock_on_leave,
         }
     }
 }

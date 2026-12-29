@@ -1,6 +1,7 @@
 pub mod change_series_occurrence;
 pub mod check_in_running_event;
 pub mod check_linkable_task;
+pub mod close_card_work;
 pub mod close_running_events;
 pub mod create_planned_event;
 pub mod create_task_blocks;
@@ -13,6 +14,8 @@ pub mod finish_running_event;
 pub mod list_calendar_events;
 pub mod list_planned_starts;
 pub mod list_running_items;
+pub mod open_card_work;
 pub mod open_running_event;
 pub mod rename_tracked_events;
+pub mod reverse_card_work;
 pub mod update_calendar_event;

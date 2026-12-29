@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE board_lists SET stops_clock_on_leave = $3, updated_at = now()\n             WHERE id = $2 AND board_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "442b8bc38a33b7af85c87f6f4ee7ca226be2dfa463042677b55f274db4692433"
+}

@@ -2,7 +2,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::core::utc_instant::UtcInstant;
-use crate::features::card_schedules::actions::lock_schedule::LockSchedule;
+use crate::features::card_schedules::actions::lock_schedule_for_run::LockScheduleForRun;
 use crate::features::card_schedules::actions::run_schedule::RunSchedule;
 use crate::features::card_schedules::entities::card_schedule::CardSchedule;
 use crate::features::card_schedules::entities::schedule_run::{RunRequest, RunTiming};
@@ -10,7 +10,7 @@ use crate::features::card_schedules::error::ScheduleError;
 
 pub struct RunScheduleNow<'a> {
     db_pool: &'a PgPool,
-    lock_schedule: LockSchedule,
+    lock_schedule_for_run: LockScheduleForRun,
     run_schedule: RunSchedule,
 }
 
@@ -18,7 +18,7 @@ impl<'a> RunScheduleNow<'a> {
     pub fn new(db_pool: &'a PgPool) -> Self {
         Self {
             db_pool,
-            lock_schedule: LockSchedule::new(),
+            lock_schedule_for_run: LockScheduleForRun::new(),
             run_schedule: RunSchedule::new(),
         }
     }
@@ -31,7 +31,7 @@ impl<'a> RunScheduleNow<'a> {
     ) -> Result<CardSchedule, ScheduleError> {
         let mut run_transaction = self.db_pool.begin().await?;
         let locked_schedule = self
-            .lock_schedule
+            .lock_schedule_for_run
             .execute(&mut run_transaction, user_id, schedule_id)
             .await?;
         let card_schedule = self

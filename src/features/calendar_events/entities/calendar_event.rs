@@ -1,5 +1,6 @@
 use jiff::civil::{Date, Time};
 use jiff::tz::TimeZone;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::core::recurrence::{
@@ -11,6 +12,7 @@ use crate::features::activity::entities::activity_entry::{
 };
 use crate::features::calendar_events::error::CalendarEventError;
 use crate::features::card_schedules::entities::card_schedule::ScheduledMove;
+use crate::features::task_groups::entities::uncheck_cutoffs::UncheckCutoffs;
 
 pub const PLANNED_TITLE_MAX_CHARACTERS: usize = 200;
 pub const PLANNED_MINIMUM_MINUTES: i64 = 15;
@@ -200,6 +202,53 @@ pub struct NewRunningEvent {
     pub user_id: Uuid,
     pub title: String,
     pub subject: TrackedSubject,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClosedEvent {
+    pub id: Uuid,
+    pub subject: TrackedSubject,
+    pub starts_at: UtcInstant,
+    pub ends_at: UtcInstant,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoppedEvent {
+    pub event_id: Uuid,
+    pub ends_at_millis: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReversedCardWork<'a> {
+    pub user_id: Uuid,
+    pub card_id: Uuid,
+    pub started_event_id: Option<Uuid>,
+    pub stopped_events: &'a [StoppedEvent],
+    pub locked_group_ids: &'a [Uuid],
+    pub uncheck_cutoffs: &'a UncheckCutoffs,
+}
+
+impl From<&ClosedEvent> for StoppedEvent {
+    fn from(closed_event: &ClosedEvent) -> Self {
+        Self {
+            event_id: closed_event.id,
+            ends_at_millis: closed_event.ends_at.unix_millis(),
+        }
+    }
+}
+
+impl ClosedEvent {
+    pub fn activity_subject(&self) -> (ActivitySubject, ActivityTrackedSubject) {
+        match self.subject {
+            TrackedSubject::Task(task_id) => {
+                (ActivitySubject::Task(task_id), ActivityTrackedSubject::Task)
+            }
+            TrackedSubject::Card(card_id) => {
+                (ActivitySubject::Card(card_id), ActivityTrackedSubject::Card)
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

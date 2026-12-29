@@ -5,6 +5,7 @@ use crate::core::idle_length::IdleLength;
 use crate::features::board_lists::entities::board_list::{
     ExportedCard, ExportedValue, ListExportHeader, ListPlace, NewBoardList,
 };
+use crate::features::boards::entities::list_entry_automation::ListEntryAutomation;
 
 #[derive(Default)]
 pub struct PostgresBoardListSource;
@@ -165,6 +166,43 @@ impl PostgresBoardListSource {
             list_id,
             archive_after.map(|idle_length| idle_length.months),
             archive_after.map(|idle_length| idle_length.days),
+        )
+        .execute(executor)
+        .await?;
+        Ok(update_outcome.rows_affected() == 1)
+    }
+
+    pub async fn set_on_enter(
+        &self,
+        executor: impl PgExecutor<'_>,
+        board_id: Uuid,
+        list_id: Uuid,
+        on_enter: Option<ListEntryAutomation>,
+    ) -> Result<bool, sqlx::Error> {
+        let update_outcome = sqlx::query!(
+            "UPDATE board_lists SET on_enter = $3, updated_at = now() WHERE id = $2 AND board_id = $1",
+            board_id,
+            list_id,
+            on_enter.map(ListEntryAutomation::as_str),
+        )
+        .execute(executor)
+        .await?;
+        Ok(update_outcome.rows_affected() == 1)
+    }
+
+    pub async fn set_stops_clock_on_leave(
+        &self,
+        executor: impl PgExecutor<'_>,
+        board_id: Uuid,
+        list_id: Uuid,
+        stops_clock_on_leave: bool,
+    ) -> Result<bool, sqlx::Error> {
+        let update_outcome = sqlx::query!(
+            "UPDATE board_lists SET stops_clock_on_leave = $3, updated_at = now()
+             WHERE id = $2 AND board_id = $1",
+            board_id,
+            list_id,
+            stops_clock_on_leave,
         )
         .execute(executor)
         .await?;

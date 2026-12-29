@@ -5,6 +5,7 @@ use crate::features::cards::entities::card_archive::{
 };
 use crate::features::cards::entities::card_move::{CardMove, CardMoveReason, CardMovesPage};
 use crate::features::cards::entities::card_trigger::{CardTriggers, TriggerTarget};
+use crate::features::cards::responses::moved_card_response::MoveEffectsResponse;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,6 +40,7 @@ pub struct CardMoveResponse {
     pub to_list_name: Option<String>,
     pub reason: &'static str,
     pub task_title: Option<String>,
+    pub move_effects: Option<MoveEffectsResponse>,
 }
 
 #[derive(Debug, Serialize)]
@@ -86,6 +88,7 @@ fn move_reason_text(move_reason: CardMoveReason) -> &'static str {
         CardMoveReason::ArchivedIdle => "archivedIdle",
         CardMoveReason::ArchivedByHand => "archivedByHand",
         CardMoveReason::Restored => "restored",
+        CardMoveReason::Undone => "undone",
     }
 }
 
@@ -119,6 +122,9 @@ impl From<CardArchive> for CardArchiveResponse {
 impl From<CardMove> for CardMoveResponse {
     fn from(card_move: CardMove) -> Self {
         Self {
+            move_effects: card_move
+                .effects
+                .map(|move_effects| move_effects.counts(card_move.id).into()),
             id: card_move.id.to_string(),
             moved_at: card_move.moved_at.to_iso_text(),
             from_list_name: card_move.from_list_name,

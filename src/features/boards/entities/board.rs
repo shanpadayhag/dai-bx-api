@@ -2,6 +2,7 @@ use uuid::Uuid;
 
 use crate::core::idle_length::IdleLength;
 use crate::core::utc_instant::UtcInstant;
+use crate::features::boards::entities::list_entry_automation::ListEntryAutomation;
 use crate::features::boards::error::BoardError;
 
 pub const BOARD_NAME_MAX_CHARACTERS: usize = 100;
@@ -25,6 +26,8 @@ pub struct BoardList {
     pub name: String,
     pub position: i32,
     pub archive_after: Option<IdleLength>,
+    pub on_enter: Option<ListEntryAutomation>,
+    pub stops_clock_on_leave: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -5,9 +5,9 @@ use uuid::Uuid;
 use crate::core::recurrence::RepeatRule;
 use crate::core::utc_instant::UtcInstant;
 use crate::features::calendar_events::entities::calendar_event::{
-    CalendarEvent, CalendarEventKind, CalendarEventSource, ChangedCalendarEvent, ClosingScope,
-    EventRange, EventWrite, LinkedTask, NewCalendarEvent, NewRunningEvent, RunningItem,
-    RunningOpen, SeriesOccurrence, TaskBlock, TrackedSubject,
+    CalendarEvent, CalendarEventKind, CalendarEventSource, ChangedCalendarEvent, ClosedEvent,
+    ClosingScope, EventRange, EventWrite, LinkedTask, NewCalendarEvent, NewRunningEvent,
+    ReversedCardWork, RunningItem, RunningOpen, SeriesOccurrence, TaskBlock, TrackedSubject,
 };
 
 #[derive(Default)]
@@ -573,7 +573,8 @@ impl PostgresCalendarEventSource {
                  (id, user_id, kind, title, category_id, task_id, card_id, starts_at)
              SELECT $1, users.id, 'tracked', $3, users.tracked_category_id, $4, $5, now()
              FROM users
-             WHERE users.id = $2",
+             WHERE users.id = $2
+             ON CONFLICT DO NOTHING",
             new_running_event.id,
             new_running_event.user_id,
             new_running_event.title,
@@ -581,14 +582,12 @@ impl PostgresCalendarEventSource {
             card_id,
         )
         .execute(executor)
-        .await;
-        match insert_result {
-            Ok(_) => Ok(RunningOpen::Opened),
-            Err(sqlx::Error::Database(database_error)) if database_error.is_unique_violation() => {
-                Ok(RunningOpen::AlreadyRunning)
-            }
-            Err(other_error) => Err(other_error),
-        }
+        .await?;
+        Ok(if insert_result.rows_affected() == 1 {
+            RunningOpen::Opened
+        } else {
+            RunningOpen::AlreadyRunning
+        })
     }
 
     pub async fn list_running(
@@ -699,6 +698,132 @@ impl PostgresCalendarEventSource {
         .execute(executor)
         .await?;
         Ok(close_result.rows_affected())
+    }
+
+    pub async fn is_card_work_running(
+        &self,
+        executor: impl PgExecutor<'_>,
+        card_id: Uuid,
+    ) -> Result<bool, sqlx::Error> {
+        sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                   SELECT FROM calendar_events
+                   LEFT JOIN tasks ON tasks.id = calendar_events.task_id
+                   WHERE calendar_events.ends_at IS NULL
+                     AND (calendar_events.card_id = $1 OR tasks.card_id = $1)
+               ) AS "is_card_work_running!""#,
+            card_id,
+        )
+        .fetch_one(executor)
+        .await
+    }
+
+    pub async fn close_card_work(
+        &self,
+        executor: impl PgExecutor<'_>,
+        user_id: Uuid,
+        card_id: Uuid,
+        locked_group_ids: &[Uuid],
+    ) -> Result<Vec<ClosedEvent>, sqlx::Error> {
+        let closed_rows = sqlx::query!(
+            r#"UPDATE calendar_events
+               SET ends_at = greatest(now(), starts_at + interval '1 millisecond'),
+                   finished_at = greatest(now(), starts_at + interval '1 millisecond'),
+                   updated_at = now()
+               WHERE user_id = $1
+                 AND ends_at IS NULL
+                 AND (card_id = $2
+                      OR task_id IN (
+                          SELECT tasks.id
+                          FROM tasks
+                          WHERE tasks.card_id = $2 AND tasks.group_id = ANY($3)
+                      ))
+               RETURNING id,
+                         task_id,
+                         (extract(epoch FROM starts_at) * 1000)::bigint AS "starts_at_millis!",
+                         (extract(epoch FROM ends_at) * 1000)::bigint AS "ends_at_millis!""#,
+            user_id,
+            card_id,
+            locked_group_ids,
+        )
+        .fetch_all(executor)
+        .await?;
+        Ok(closed_rows
+            .into_iter()
+            .map(|closed_row| ClosedEvent {
+                id: closed_row.id,
+                subject: closed_row
+                    .task_id
+                    .map_or(TrackedSubject::Card(card_id), TrackedSubject::Task),
+                starts_at: UtcInstant::from_unix_millis(closed_row.starts_at_millis),
+                ends_at: UtcInstant::from_unix_millis(closed_row.ends_at_millis),
+            })
+            .collect())
+    }
+
+    pub async fn delete_running(
+        &self,
+        executor: impl PgExecutor<'_>,
+        user_id: Uuid,
+        event_id: Uuid,
+    ) -> Result<(), sqlx::Error> {
+        sqlx::query!(
+            "DELETE FROM calendar_events WHERE id = $1 AND user_id = $2 AND ends_at IS NULL",
+            event_id,
+            user_id,
+        )
+        .execute(executor)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn resume_stopped(
+        &self,
+        executor: impl PgExecutor<'_>,
+        reversed_card_work: ReversedCardWork<'_>,
+    ) -> Result<(), sqlx::Error> {
+        let (event_ids, ends_at_millis): (Vec<Uuid>, Vec<i64>) = reversed_card_work
+            .stopped_events
+            .iter()
+            .map(|stopped_event| (stopped_event.event_id, stopped_event.ends_at_millis))
+            .unzip();
+        sqlx::query!(
+            "UPDATE calendar_events
+             SET ends_at = NULL, finished_at = NULL, updated_at = now()
+             FROM unnest($2::uuid[], $3::bigint[]) AS stopped_events(id, ends_at_millis)
+             WHERE calendar_events.id = stopped_events.id
+               AND calendar_events.user_id = $1
+               AND (extract(epoch FROM calendar_events.ends_at) * 1000)::bigint
+                   = stopped_events.ends_at_millis
+               AND (calendar_events.card_id = $4
+                    OR EXISTS (
+                        SELECT FROM tasks
+                        LEFT JOIN unnest($6::uuid[], $7::bigint[])
+                             AS uncheck_cutoffs(group_id, cutoff_millis)
+                             ON uncheck_cutoffs.group_id = tasks.group_id
+                        WHERE tasks.id = calendar_events.task_id
+                          AND tasks.group_id = ANY($5)
+                          AND (tasks.completed_at
+                               >= coalesce(to_timestamp(uncheck_cutoffs.cutoff_millis / 1000.0),
+                                           '-infinity')) IS NOT TRUE
+                    ))
+               AND NOT EXISTS (
+                   SELECT FROM calendar_events AS running_events
+                   WHERE running_events.ends_at IS NULL
+                     AND (running_events.task_id = calendar_events.task_id
+                          OR running_events.card_id = calendar_events.card_id)
+               )",
+            reversed_card_work.user_id,
+            &event_ids,
+            &ends_at_millis,
+            reversed_card_work.card_id,
+            reversed_card_work.locked_group_ids,
+            &reversed_card_work.uncheck_cutoffs.group_ids,
+            &reversed_card_work.uncheck_cutoffs.cutoff_millis,
+        )
+        .execute(executor)
+        .await?;
+        Ok(())
     }
 
     pub async fn rename_tracked(

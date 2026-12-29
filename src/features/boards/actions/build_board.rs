@@ -275,12 +275,16 @@ mod tests {
                     name: String::from("Backlog"),
                     position: 0,
                     archive_after: None,
+                    on_enter: None,
+                    stops_clock_on_leave: false,
                 },
                 BoardList {
                     id: seeded_board.doing_list_id,
                     name: String::from("Doing"),
                     position: 1,
                     archive_after: None,
+                    on_enter: None,
+                    stops_clock_on_leave: false,
                 },
             ]
         );

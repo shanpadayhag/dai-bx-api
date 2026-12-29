@@ -308,6 +308,12 @@ pub struct CardSchedule {
     pub next_run_at: Option<UtcInstant>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LockedSchedule {
+    pub card_schedule: CardSchedule,
+    pub locked_group_ids: Option<Vec<Uuid>>,
+}
+
 impl CardSchedule {
     pub fn is_active(&self) -> bool {
         !self.is_paused && self.target_list_id.is_some() && self.next_run_at.is_some()

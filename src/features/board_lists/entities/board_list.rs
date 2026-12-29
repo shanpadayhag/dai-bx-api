@@ -3,6 +3,7 @@ use uuid::Uuid;
 use crate::core::idle_length::IdleLength;
 
 use crate::features::board_lists::error::BoardListError;
+use crate::features::boards::entities::list_entry_automation::ListEntryAutomation;
 
 pub const LIST_NAME_MAX_CHARACTERS: usize = 100;
 
@@ -102,4 +103,6 @@ mod tests {
 pub struct ListChanges {
     pub name: Option<String>,
     pub archive_after_change: Option<Option<IdleLength>>,
+    pub on_enter_change: Option<Option<ListEntryAutomation>>,
+    pub stops_clock_on_leave: Option<bool>,
 }

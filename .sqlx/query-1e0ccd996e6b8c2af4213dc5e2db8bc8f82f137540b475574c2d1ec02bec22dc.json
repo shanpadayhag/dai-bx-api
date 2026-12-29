@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM calendar_events WHERE id = $1 AND user_id = $2 AND ends_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1e0ccd996e6b8c2af4213dc5e2db8bc8f82f137540b475574c2d1ec02bec22dc"
+}

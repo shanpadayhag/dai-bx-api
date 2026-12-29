@@ -1,9 +1,12 @@
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use crate::core::request_time_zone::RequestTimeZone;
 use crate::features::cards::actions::record_card_move::RecordCardMove;
+use crate::features::cards::actions::run_column_automations::RunColumnAutomations;
 use crate::features::cards::data_sources::postgres::card_source::PostgresCardSource;
 use crate::features::cards::entities::card::CardPlace;
+use crate::features::cards::entities::card_crossing::CardCrossing;
 use crate::features::cards::entities::card_move::{MoveCause, NewCardMove, RecordedCardMove};
 use crate::features::cards::error::CardError;
 
@@ -11,6 +14,7 @@ use crate::features::cards::error::CardError;
 pub struct MoveCardToListTop {
     postgres_card_source: PostgresCardSource,
     record_card_move: RecordCardMove,
+    run_column_automations: RunColumnAutomations,
 }
 
 impl MoveCardToListTop {
@@ -18,6 +22,7 @@ impl MoveCardToListTop {
         Self {
             postgres_card_source: PostgresCardSource,
             record_card_move: RecordCardMove::new(),
+            run_column_automations: RunColumnAutomations::new(),
         }
     }
 
@@ -27,6 +32,7 @@ impl MoveCardToListTop {
         board_id: Uuid,
         card_id: Uuid,
         target_list_id: Uuid,
+        locked_group_ids: Option<&[Uuid]>,
         move_cause: &MoveCause,
     ) -> Result<Option<RecordedCardMove>, CardError> {
         let Some(current_place) = self
@@ -54,6 +60,21 @@ impl MoveCardToListTop {
                 },
             )
             .await?;
+        let move_effects = self
+            .run_column_automations
+            .execute(
+                &mut *connection,
+                CardCrossing {
+                    card_id,
+                    from_place: current_place,
+                    to_list_id: Some(target_list_id),
+                    reason: move_cause.reason,
+                    locked_group_ids,
+                },
+                &RequestTimeZone::default(),
+                move_cause.moved_at,
+            )
+            .await?;
         self.record_card_move
             .execute(
                 &mut *connection,
@@ -62,6 +83,7 @@ impl MoveCardToListTop {
                     from_list_id: Some(current_place.list_id),
                     to_list_id: Some(target_list_id),
                     cause: move_cause,
+                    effects: move_effects.as_ref(),
                 },
             )
             .await
@@ -104,6 +126,7 @@ mod tests {
                 board_id,
                 moving_card_id,
                 to_do_list_id,
+                None,
                 &MoveCause::without_task(CardMoveReason::Schedule, UtcInstant::now()),
             )
             .await
@@ -114,6 +137,7 @@ mod tests {
                 board_id,
                 moving_card_id,
                 to_do_list_id,
+                None,
                 &MoveCause::without_task(CardMoveReason::Schedule, UtcInstant::now()),
             )
             .await

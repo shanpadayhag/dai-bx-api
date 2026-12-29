@@ -6,6 +6,7 @@ use crate::features::boards::entities::board::{
     BoardCard, BoardList, BoardProperty, BoardPropertyKind, BoardSummary, CardValue,
     CardValueContent, NewBoard, PropertyOption,
 };
+use crate::features::boards::entities::list_entry_automation::ListEntryAutomation;
 use crate::features::task_groups::entities::uncheck_cutoffs::UncheckCutoffs;
 
 #[derive(Default)]
@@ -119,7 +120,9 @@ impl PostgresBoardSource {
                       position,
                       (date_part('year', archive_after) * 12
                           + date_part('month', archive_after))::integer AS archive_after_months,
-                      date_part('day', archive_after)::integer AS archive_after_days
+                      date_part('day', archive_after)::integer AS archive_after_days,
+                      on_enter,
+                      stops_clock_on_leave
                FROM board_lists
                WHERE board_id = $1
                ORDER BY position"#,
@@ -137,6 +140,11 @@ impl PostgresBoardSource {
                     .archive_after_months
                     .zip(list_row.archive_after_days)
                     .map(|(months, days)| IdleLength { months, days }),
+                on_enter: list_row
+                    .on_enter
+                    .as_deref()
+                    .and_then(ListEntryAutomation::from_stored),
+                stops_clock_on_leave: list_row.stops_clock_on_leave,
             })
             .collect())
     }

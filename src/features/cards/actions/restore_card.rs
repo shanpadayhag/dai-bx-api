@@ -69,6 +69,7 @@ impl<'a> RestoreCard<'a> {
                     from_list_id: None,
                     to_list_id: Some(restored_list_id),
                     cause: &MoveCause::without_task(CardMoveReason::Restored, now),
+                    effects: None,
                 },
             )
             .await?;

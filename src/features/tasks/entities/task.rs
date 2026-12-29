@@ -85,6 +85,13 @@ pub struct CompletedLinkedTask {
     pub name: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChangedCardTask {
+    pub id: Uuid,
+    pub is_linked: bool,
+    pub is_subtask: bool,
+}
+
 impl TrackableTask {
     pub fn can_start(&self) -> bool {
         self.is_top_level && !self.is_done

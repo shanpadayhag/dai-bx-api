@@ -215,6 +215,7 @@ cargo sqlx prepare -- --all-targets
 - [x] Notifications: web push for check-ins, schedule runs and blocks starting, sent by the scheduler to each signed-in device, once per device, with quiet outside working hours
 - [x] Search: one `GET /search` across tasks, groups, card titles and notes, and planned events, with prefix matching on generated full-text columns
 - [x] Hidden task groups: hide and show a group, kept out of Up next and Plan and marked in search
+- [x] Column automations: a column can start the clock, stop it or mark a card's tasks done as a card enters or leaves, inside the move's transaction, with undo
 
 See the [open issues](https://github.com/shanpadayhag/dai-bx-api/issues) for a full list of proposed features and known issues.
 

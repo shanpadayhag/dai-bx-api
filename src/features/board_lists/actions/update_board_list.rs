@@ -66,6 +66,32 @@ impl<'a> UpdateBoardList<'a> {
         {
             return Err(BoardListError::NotFound);
         }
+        if let Some(on_enter) = list_changes.on_enter_change
+            && !self
+                .postgres_board_list_source
+                .set_on_enter(
+                    &mut *update_transaction,
+                    board_summary.id,
+                    list_id,
+                    on_enter,
+                )
+                .await?
+        {
+            return Err(BoardListError::NotFound);
+        }
+        if let Some(stops_clock_on_leave) = list_changes.stops_clock_on_leave
+            && !self
+                .postgres_board_list_source
+                .set_stops_clock_on_leave(
+                    &mut *update_transaction,
+                    board_summary.id,
+                    list_id,
+                    stops_clock_on_leave,
+                )
+                .await?
+        {
+            return Err(BoardListError::NotFound);
+        }
         let board = self
             .build_board
             .execute(

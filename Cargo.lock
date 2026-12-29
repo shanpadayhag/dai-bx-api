@@ -581,7 +581,7 @@ dependencies = [
 
 [[package]]
 name = "daibx-api"
-version = "1.11.1"
+version = "1.12.0"
 dependencies = [
  "aes-gcm 0.11.1",
  "anyhow",
@@ -3391,6 +3391,7 @@ checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
 dependencies = [
  "getrandom 0.4.3",
  "js-sys",
+ "serde_core",
  "wasm-bindgen",
 ]
 
