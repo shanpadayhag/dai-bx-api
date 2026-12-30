@@ -55,6 +55,33 @@ pub async fn planning_person(db_pool: &PgPool) -> SignedInPerson {
     signed_in_person
 }
 
+fn time_zone_where_it_is_morning() -> String {
+    let current_utc_hour = i32::from(
+        jiff::tz::TimeZone::UTC
+            .to_datetime(jiff::Timestamp::now())
+            .hour(),
+    );
+    let hours_until_eight = 8 - current_utc_hour;
+    let hours_ahead_of_utc = if hours_until_eight < -12 {
+        hours_until_eight + 24
+    } else {
+        hours_until_eight
+    };
+    format!("Etc/GMT{:+}", -hours_ahead_of_utc)
+}
+
+async fn planning_person_in_the_morning(db_pool: &PgPool) -> SignedInPerson {
+    let signed_in_person = planning_person(db_pool).await;
+    let response = patch_time_tracking(
+        db_pool,
+        &signed_in_person,
+        json!({ "calendarTimeZone": time_zone_where_it_is_morning() }),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    signed_in_person
+}
+
 pub async fn set_estimate(
     db_pool: &PgPool,
     signed_in_person: &SignedInPerson,
@@ -249,7 +276,7 @@ async fn reports_why_a_task_was_left_unplaced(db_pool: PgPool) {
 
 #[sqlx::test]
 async fn filters_groups_and_leaves_out_excluded_and_pinned_tasks(db_pool: PgPool) {
-    let signed_in_person = planning_person(&db_pool).await;
+    let signed_in_person = planning_person_in_the_morning(&db_pool).await;
     let first_group = group_with_tasks(
         &db_pool,
         &signed_in_person,

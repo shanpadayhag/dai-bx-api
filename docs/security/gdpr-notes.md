@@ -1,6 +1,6 @@
 # GDPR notes
 
-What personal data DaiBX holds, why, where, for how long, and how it's deleted. This covers everything stored as of api v1.11.0: identity from Accounts, sessions, tasks, the board, the calendar, time tracking, schedules and notifications. DaiBX keeps no backups of its own. What to do if data is lost or exposed is in `breach-procedure.md`.
+What personal data DaiBX holds, why, where, for how long, and how it's deleted. This covers everything stored as of api v1.13.0: identity from Accounts, sessions, tasks, the board, the calendar, time tracking, schedules and notifications. DaiBX keeps no backups of its own. What to do if data is lost or exposed is in `breach-procedure.md`.
 
 ## Accounts and DaiBX
 
@@ -29,8 +29,8 @@ Data minimisation: each item exists because a feature needs it, and nothing is c
 | --- | --- | --- |
 | Account id, name and email, copied from Accounts | identifying the person and showing who is signed in | contract |
 | Accent colour and theme | the person's own display settings | contract |
-| Tasks, task groups and categories: titles, notes, dates and order | the task list the person keeps | contract |
-| The board: boards, lists, cards with titles and notes, properties the person defines and their values, archived cards, and each card's move history | the board the person keeps | contract |
+| Tasks, task groups and categories: titles, notes, dates, order, and when a group was hidden | the task list the person keeps | contract |
+| The board: boards, lists and what each list does by itself when a card enters or leaves, cards with titles and notes, properties the person defines and their values, archived cards, and each card's move history, with what a move started, stopped or ticked so it can be undone | the board the person keeps | contract |
 | The calendar: events with titles, notes, times, repeats and their exceptions | the calendar the person keeps | contract |
 | Time tracking: when a task or card was started, paused and finished, kept as calendar events | showing where the person's time went | contract |
 | Card schedules, card triggers and group schedules, with a log of each run | creating and moving cards on the person's schedule | contract |
@@ -86,5 +86,4 @@ If DaiBX can't be reached, Accounts keeps retrying the message; one that still f
 
 ## Not yet offered
 
-- **Exporting account data:** planned for milestone 10.
 - **The final terms and privacy policy:** written in milestone 12. Accounts records which draft version each person was shown.

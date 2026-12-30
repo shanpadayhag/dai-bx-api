@@ -1,0 +1,41 @@
+name: Self-review
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: self-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  self-review:
+    name: Self-review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check the self-review boxes
+        env:
+          PULL_REQUEST_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PULL_REQUEST_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          expected_box_count=7
+          if [[ "$PULL_REQUEST_AUTHOR" == "dependabot[bot]" ]]; then
+            echo "Dependabot's pull requests skip the self-review."
+            exit 0
+          fi
+          checklist="$(printf '%s\n' "$PULL_REQUEST_BODY" | tr -d '\r' | sed -n '/^## Self-review$/,$p')"
+          unticked_box_count="$(grep -cE '^[[:space:]]*[-*+][[:space:]]+\[[[:space:]]*\]' <<< "$checklist" || true)"
+          ticked_box_count="$(grep -cE '^- \[[xX]\] ' <<< "$checklist" || true)"
+          if (( unticked_box_count > 0 )); then
+            echo "::error title=Self-review::$unticked_box_count boxes are not ticked"
+            exit 1
+          fi
+          if (( ticked_box_count < expected_box_count )); then
+            echo "::error title=Self-review::the checklist from the template is missing or cut short"
+            exit 1
+          fi
+          echo "All $ticked_box_count boxes are ticked."
