@@ -5,6 +5,8 @@
 [![Stargazers][stars-shield]][stars-url]
 [![Issues][issues-shield]][issues-url]
 [![MIT License][license-shield]][license-url]
+[![Mozilla Observatory: A+ on 2026-12-30][observatory-shield]][observatory-url]
+[![SSL Labs: A on 2026-12-30][ssl-labs-shield]][ssl-labs-url]
 
 <br />
 <div align="center">
@@ -266,6 +268,10 @@ Project Link: [https://github.com/shanpadayhag/dai-bx-api](https://github.com/sh
 [issues-url]: https://github.com/shanpadayhag/dai-bx-api/issues
 [license-shield]: https://img.shields.io/github/license/shanpadayhag/dai-bx-api.svg?style=for-the-badge
 [license-url]: https://github.com/shanpadayhag/dai-bx-api/blob/master/LICENSE
+[observatory-shield]: https://img.shields.io/badge/Mozilla_Observatory-A%2B_%C2%B7_2026--12--30-2ea44f?style=for-the-badge
+[observatory-url]: https://developer.mozilla.org/en-US/observatory/analyze?host=dai-bx.vercel.app
+[ssl-labs-shield]: https://img.shields.io/badge/SSL_Labs-A_%C2%B7_2026--12--30-2ea44f?style=for-the-badge
+[ssl-labs-url]: https://www.ssllabs.com/ssltest/analyze.html?d=dai-bx.vercel.app
 [rust-shield]: https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white
 [rust-url]: https://www.rust-lang.org/
 [axum-shield]: https://img.shields.io/badge/Axum-1f2937?style=for-the-badge&logo=rust&logoColor=white
