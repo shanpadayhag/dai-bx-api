@@ -33,6 +33,7 @@ tower = "0.5.3"
 tower-http = { version = "0.7.1", features = ["timeout"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
+url = "2.5.9"
 uuid = { version = "1.28.0", features = ["serde", "v4", "v7"] }
 web-push-native = { version = "0.6.0", default-features = false, features = ["vapid"] }
 zeroize = { version = "1.9.1", features = ["derive"] }
@@ -40,7 +41,6 @@ zeroize = { version = "1.9.1", features = ["derive"] }
 [dev-dependencies]
 http-body-util = "0.1.5"
 tower = { version = "0.5.3", features = ["util"] }
-url = "2.5.9"
 wiremock = "0.6.5"
 
 [lints.rust]

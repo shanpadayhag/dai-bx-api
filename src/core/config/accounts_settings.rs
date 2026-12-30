@@ -1,5 +1,6 @@
 use std::fmt;
 
+use url::Url;
 use zeroize::Zeroizing;
 
 const AUTHORIZE_PATH: &str = "/oauth/authorize";
@@ -44,8 +45,7 @@ impl AccountsSettings {
                 .ok_or(AccountsSettingsError::Missing(variable_name))
         };
         let issuer = read_present("ACCOUNTS_ISSUER")?;
-        let is_http_issuer = issuer.starts_with("https://") || issuer.starts_with("http://");
-        if !is_http_issuer || issuer.ends_with('/') || issuer.contains(['?', '#']) {
+        if !keeps_secrets_private(&issuer) || issuer.ends_with('/') || issuer.contains(['?', '#']) {
             return Err(AccountsSettingsError::Invalid("ACCOUNTS_ISSUER"));
         }
         Ok(Self {
@@ -73,6 +73,20 @@ impl AccountsSettings {
 
     pub fn account_url(&self) -> String {
         format!("{}{ACCOUNT_PATH}", self.issuer)
+    }
+}
+
+fn keeps_secrets_private(issuer: &str) -> bool {
+    let Ok(issuer_url) = Url::parse(issuer) else {
+        return false;
+    };
+    match issuer_url.scheme() {
+        "https" => true,
+        "http" => matches!(
+            issuer_url.host_str(),
+            Some("localhost" | "127.0.0.1" | "[::1]")
+        ),
+        _ => false,
     }
 }
 
@@ -134,6 +148,40 @@ mod tests {
             .err(),
             Some(AccountsSettingsError::Invalid("ACCOUNTS_ISSUER"))
         );
+    }
+
+    #[test]
+    fn takes_plain_http_only_from_this_computer() {
+        let read_issuer = |issuer: &'static str| {
+            AccountsSettings::from_variables(move |variable_name| {
+                Some(String::from(match variable_name {
+                    "ACCOUNTS_ISSUER" => issuer,
+                    _ => "daibx",
+                }))
+            })
+            .map(|accounts_settings| accounts_settings.issuer)
+        };
+
+        for local_issuer in [
+            "http://localhost:9100",
+            "http://127.0.0.1:9100",
+            "http://[::1]:9100",
+        ] {
+            assert_eq!(read_issuer(local_issuer), Ok(String::from(local_issuer)));
+        }
+        for unsafe_issuer in [
+            "http://accounts.example",
+            "http://localhost.accounts.example",
+            "http://localhost@accounts.example",
+            "ftp://localhost",
+            "https://",
+        ] {
+            assert_eq!(
+                read_issuer(unsafe_issuer),
+                Err(AccountsSettingsError::Invalid("ACCOUNTS_ISSUER")),
+                "{unsafe_issuer}"
+            );
+        }
     }
 
     #[test]
