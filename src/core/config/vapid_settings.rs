@@ -83,6 +83,8 @@ mod tests {
     use super::*;
 
     const TEST_PRIVATE_KEY: &str = "RS0WdYWWo1HajXg3NZR1olzCf31i-ZBGDkFyCs7j1jw";
+    const TEST_APPLICATION_SERVER_KEY: &str =
+        "BAFpiPJBZOqNZcJGy0eiB1CIwMflt7ugC2B083zKPFu9djmajpSnVnUAFnlDNkzaKHf2gla5_FuDhXE-zIkx5MI";
 
     fn read_from<'a>(
         variable_pairs: &'a [(&'a str, &'a str)],
@@ -103,11 +105,10 @@ mod tests {
         ]))
         .expect("valid settings should parse");
 
-        let decoded_public_key = BASE64URL_NOPAD
-            .decode(vapid_settings.application_server_key.as_bytes())
-            .expect("the public key should be base64url");
-        assert_eq!(decoded_public_key.len(), 65);
-        assert_eq!(decoded_public_key[0], 0x04);
+        assert_eq!(
+            vapid_settings.application_server_key,
+            TEST_APPLICATION_SERVER_KEY
+        );
     }
 
     #[test]

@@ -180,7 +180,7 @@ Logs go nowhere else: no third-party log service, no email of log content. The A
 | 1.1.2 | 2 | Output is encoded as the last step before its interpreter | Met | React escapes at render, notification text is serialized as JSON, and SQL values are bound |
 | 1.2.1 | 1 | HTTP, HTML and similar output is encoded for its context | Met | API bodies are serialized JSON and the web app renders through React |
 | 1.2.2 | 1 | Dynamic URLs encode untrusted data and allow only safe protocols | Met | `web:src/features/calendar/data_sources/backend/calendar-event-source.ts` encodes path and query values; note links pass the Markdown URL filter in `web:src/features/board/components/card-notes.tsx` |
-| 1.2.3 | 1 | JavaScript and JSON built dynamically are escaped | Met | JSON comes from `serde` and `JSON.stringify`; the inline scripts in `web:src/app/layout.tsx` are constants |
+| 1.2.3 | 1 | JavaScript and JSON built dynamically are escaped | Met | JSON comes from `serde` and `JSON.stringify`; the inline scripts in `web:src/app/layout.tsx` are constants, and a production page runs only the inline scripts it was built with (3.4.3) |
 | 1.2.4 | 1 | Database queries are parameterized | Met | every query is a static `sqlx` statement with bound values, for example `src/features/cards/data_sources/postgres` |
 | 1.2.5 | 1 | OS commands can't be injected | Not applicable | the deployed binaries run no OS commands |
 | 1.2.6 | 2 | LDAP injection is prevented | Not applicable | no LDAP |
@@ -225,14 +225,14 @@ Logs go nowhere else: no third-party log service, no email of log content. The A
 | # | Level | Requirement (paraphrased) | Status | Where, or why |
 | --- | --- | --- | --- | --- |
 | 3.2.1 | 1 | Responses can't render in the wrong browser context | Met | API responses are JSON with `nosniff` (F1, `tests/features/core/response_headers.rs`); pages get the CSP and `nosniff` (F13, `web:src/security-headers.test.ts`) |
-| 3.2.2 | 1 | Text is rendered with safe functions | Met | React renders text nodes, and `dangerouslySetInnerHTML` is used only for a constant in `web:src/app/layout.tsx` |
+| 3.2.2 | 1 | Text is rendered with safe functions | Met | React renders text nodes, and `dangerouslySetInnerHTML` is used only for constants in `web:src/app/layout.tsx` |
 | 3.3.1 | 1 | Cookies are `Secure` and prefixed | Met | all three cookies (access, refresh, sign-in) are `__Host-` and `Secure`: `src/core/cookie.rs` |
 | 3.3.2 | 2 | Each cookie's `SameSite` fits its purpose | Met | `Lax` for all three: they're first-party (the browser reaches the API through the web app's own `/backend` proxy), the sign-in cookie must survive the top-level return from Accounts, and state-changing requests are separately protected (3.5.1) |
 | 3.3.3 | 2 | Cookies use the `__Host-` prefix unless shared | Met | none are shared |
 | 3.3.4 | 2 | Script-hidden values are `HttpOnly` and only sent by `Set-Cookie` | Met | session and sign-in cookies are `HttpOnly` and never appear in response bodies |
 | 3.4.1 | 1 | HSTS is sent for at least a year, including subdomains | Met | Vercel sends a two-year policy with `includeSubDomains` (checked live on 2026-11-18) |
 | 3.4.2 | 1 | CORS origins are fixed or allowlisted | Not applicable | no CORS headers are sent: `tests/features/core/cross_origin_headers.rs` |
-| 3.4.3 | 2 | A Content Security Policy is sent | Met | `web:src/core/security/security-headers.ts` on every page (F13); `web:src/security-headers.test.ts`, and no violations on a production build (T12) |
+| 3.4.3 | 2 | A Content Security Policy is sent | Met | `web:src/core/security/security-headers.ts` on every page (F13). Since web v3.13.0 production allows no `'unsafe-inline'` script: `web:scripts/lock-page-policies.ts` gives each page the SHA-256 hashes of its own inline scripts and those of the not-found and error pages, and the deploy stops if a page lost its policy (`web:scripts/check-output-policies.ts`). Styles still allow inline. `web:src/security-headers.test.ts`, `web:scripts/page-policies.test.ts`, `web:scripts/output-policies.test.ts`; no violations on a production build, signed in and out, on 2026-12-30 |
 | 3.4.4 | 2 | `X-Content-Type-Options: nosniff` is on every response | Met | API: `tests/features/core/response_headers.rs` (F1); pages: `web:src/security-headers.test.ts` (F13) |
 | 3.4.5 | 2 | A referrer policy limits leakage | Met | `Referrer-Policy: strict-origin-when-cross-origin` on every page (F13); `web:src/security-headers.test.ts` |
 | 3.4.6 | 2 | `frame-ancestors` prevents embedding | Met | `frame-ancestors 'none'` in the CSP (F13); `web:src/security-headers.test.ts` |

@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use data_encoding::BASE64URL_NOPAD;
 use reqwest::{Client, StatusCode};
+use web_push_native::WebPushBuilder;
 use web_push_native::p256::PublicKey;
-use web_push_native::{Auth, WebPushBuilder};
 
 use crate::core::config::vapid_settings::VapidSettings;
 use crate::features::notifications::entities::push_device_keys::PushDeviceKeys;
@@ -85,7 +85,6 @@ impl<'a> WebPushSource<'a> {
             .decode(device_keys.auth_secret.as_bytes())
             .ok()
             .and_then(|auth_secret_bytes| <[u8; 16]>::try_from(auth_secret_bytes).ok())
-            .map(Auth::from)
             .ok_or(WebPushError::DeviceKeys)?;
         let endpoint_uri = endpoint.parse().map_err(|_| WebPushError::Build)?;
         WebPushBuilder::new(endpoint_uri, device_public_key, device_auth_secret)
@@ -100,7 +99,7 @@ impl<'a> WebPushSource<'a> {
 mod tests {
     use serde_json::Value;
     use web_push_native::p256::SecretKey;
-    use web_push_native::p256::elliptic_curve::sec1::ToEncodedPoint;
+    use web_push_native::p256::elliptic_curve::sec1::ToSec1Point;
     use wiremock::matchers::{header, header_exists, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -124,7 +123,7 @@ mod tests {
     }
 
     fn test_device_keys() -> PushDeviceKeys {
-        let device_public_point = test_device_secret().public_key().to_encoded_point(false);
+        let device_public_point = test_device_secret().public_key().to_sec1_point(false);
         PushDeviceKeys {
             p256dh: BASE64URL_NOPAD.encode(device_public_point.as_bytes()),
             auth_secret: BASE64URL_NOPAD.encode(&TEST_AUTH_SECRET_BYTES),
@@ -189,7 +188,7 @@ mod tests {
         let decrypted_payload = web_push_native::decrypt(
             received_requests[0].body.clone(),
             &test_device_secret(),
-            &Auth::from(TEST_AUTH_SECRET_BYTES),
+            &TEST_AUTH_SECRET_BYTES,
         )
         .expect("the device should decrypt the payload");
         let payload_json: Value =

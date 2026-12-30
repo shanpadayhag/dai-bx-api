@@ -172,8 +172,12 @@ The API sends no CORS headers: the browser reaches it through the web app's `/ba
 
 ### Security and privacy
 
-- [`docs/security/asvs-l2.md`](docs/security/asvs-l2.md) maps every OWASP ASVS 5.0 Level 2 authentication and session requirement to where it's met, and lists the tests behind every endpoint.
+Found a vulnerability? [`SECURITY.md`](SECURITY.md) says how to report it privately.
+
+- [`docs/compliance/`](docs/compliance/isms.md) shows how DaiBX measures up to ISO/IEC 27001:2022 and SOC 2, with its policies. It's a self-assessment, not a certificate.
+- [`docs/security/asvs-l2.md`](docs/security/asvs-l2.md) maps every OWASP ASVS 5.0 Level 2 requirement to where it's met, and lists the tests behind every endpoint.
 - [`docs/security/gdpr-notes.md`](docs/security/gdpr-notes.md) records what personal data is stored, why, where, for how long, and how deletion works.
+- [`docs/security/breach-procedure.md`](docs/security/breach-procedure.md) is what happens if data is exposed.
 
 ### Releases and housekeeping
 
@@ -181,6 +185,8 @@ The API sends no CORS headers: the browser reaches it through the web app's `/ba
 - Card schedules and idle-card archiving run in a second Lambda, `daibx-scheduler`, which EventBridge Scheduler calls every minute; each call runs the due schedules, archives the cards left idle past their column's length, then sends the notifications that came due in the last five minutes (check-ins, schedule runs and planned blocks starting) to every device that turned them on. The deploys upload it next to the API. [`docs/scheduler-setup.md`](docs/scheduler-setup.md) has the one-time setup per environment. Locally, run it with `cargo lambda watch --bin daibx-scheduler --env-file .env` and call it with `cargo lambda invoke daibx-scheduler --data-ascii '{}'`.
 - Expired sessions, tokens, sign-in requests and old security events are deleted daily by `purge_expired_auth_data()`. Schedule it once per Supabase project by running `ops/schedule-purge.sql` as the database owner (in the SQL editor, or with `psql`). Re-running it replaces the schedule. `ops/check-purge.sql` shows the job and its last runs.
 - To end someone's sessions as the operator, run `psql "$DATABASE_URL" -v account_email='person@example.com' -f ops/end-account-sessions.sql`. `ops/end-all-sessions.sql` ends everyone's.
+
+- `ops/check-controls.sh` reads the settings kept outside the code (GitHub, AWS, the live site and the owner's Mac) and prints pass or fail for each. It changes nothing.
 
 Before committing, run the same checks as CI:
 
@@ -216,6 +222,7 @@ cargo sqlx prepare -- --all-targets
 - [x] Search: one `GET /search` across tasks, groups, card titles and notes, and planned events, with prefix matching on generated full-text columns
 - [x] Hidden task groups: hide and show a group, kept out of Up next and Plan and marked in search
 - [x] Column automations: a column can start the clock, stop it or mark a card's tasks done as a card enters or leaves, inside the move's transaction, with undo
+- [x] Compliance: a Statement of Applicability, a SOC 2 crosswalk and eight policies, each tied to evidence by tests, and one command that checks the settings outside the code
 
 See the [open issues](https://github.com/shanpadayhag/dai-bx-api/issues) for a full list of proposed features and known issues.
 
@@ -223,13 +230,7 @@ See the [open issues](https://github.com/shanpadayhag/dai-bx-api/issues) for a f
 
 ## Contributing
 
-Contributions are welcome. If you have a suggestion that would make this better, fork the repo and create a pull request, or open an issue with the tag "enhancement".
-
-1. Fork the Project
-2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your Changes (`git commit -m 'feat: add some amazing feature'`)
-4. Push to the Branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
+Contributions are welcome. [`CONTRIBUTING.md`](CONTRIBUTING.md) covers how to set up, what the code looks like, the checks a change must pass and what happens to your pull request.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -264,7 +265,7 @@ Project Link: [https://github.com/shanpadayhag/dai-bx-api](https://github.com/sh
 [issues-shield]: https://img.shields.io/github/issues/shanpadayhag/dai-bx-api.svg?style=for-the-badge
 [issues-url]: https://github.com/shanpadayhag/dai-bx-api/issues
 [license-shield]: https://img.shields.io/github/license/shanpadayhag/dai-bx-api.svg?style=for-the-badge
-[license-url]: https://github.com/shanpadayhag/dai-bx-api/blob/main/LICENSE
+[license-url]: https://github.com/shanpadayhag/dai-bx-api/blob/master/LICENSE
 [rust-shield]: https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white
 [rust-url]: https://www.rust-lang.org/
 [axum-shield]: https://img.shields.io/badge/Axum-1f2937?style=for-the-badge&logo=rust&logoColor=white
