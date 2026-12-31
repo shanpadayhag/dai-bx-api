@@ -15,7 +15,7 @@ concurrency:
 env:
   AWS_REGION: ap-southeast-1
   BACKUP_REPORTER_ROLE_ARN: arn:aws:iam::566252491895:role/daibx-backup-reporter
-  BACKUP_PUBLIC_KEY: ""
+  BACKUP_PUBLIC_KEY: age1mvczvgar2jer35uty20g0gn6jpj0ha5v90cuufnfvqywk6mx6d7swl28ks
 
 jobs:
   backup:
@@ -58,7 +58,6 @@ jobs:
           BACKUPS_ENDPOINT: ${{ vars.BACKUPS_ENDPOINT }}
           AWS_ACCESS_KEY_ID: ${{ secrets.BACKUPS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUPS_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: auto
         run: ./ops/backup-database.sh
 
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2

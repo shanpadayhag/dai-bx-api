@@ -18,8 +18,13 @@ class FakeStorage(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def is_signed_for_auto(self):
+        return "/auto/s3/aws4_request" in self.headers.get("Authorization", "")
+
     def do_PUT(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
+        if not self.is_signed_for_auto():
+            return self.refuse(400, "InvalidRegionName")
         behaviour = behaviour_file.read_text().strip()
         if behaviour == "refuses-uploads":
             return self.refuse(403, "AccessDenied")
