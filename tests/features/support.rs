@@ -104,11 +104,17 @@ impl CapturedLogs {
             .expect("logs should be UTF-8")
     }
 
-    pub fn refusal_lines(&self) -> Vec<serde_json::Value> {
+    pub fn lines(&self) -> Vec<serde_json::Value> {
         self.text()
             .lines()
             .map(|log_line| serde_json::from_str(log_line).expect("each line should be JSON"))
-            .filter(|log_line: &serde_json::Value| log_line["message"] == "request refused")
+            .collect()
+    }
+
+    pub fn request_lines(&self) -> Vec<serde_json::Value> {
+        self.lines()
+            .into_iter()
+            .filter(|log_line| log_line["duration_ms"].is_u64())
             .collect()
     }
 }

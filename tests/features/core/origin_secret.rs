@@ -77,9 +77,9 @@ async fn a_refused_direct_call_is_logged_and_never_cached(db_pool: PgPool) {
         response.headers().get(header::CACHE_CONTROL).unwrap(),
         "no-store"
     );
-    let refusal_lines = captured_logs.refusal_lines();
-    assert_eq!(refusal_lines.len(), 1);
-    assert_eq!(refusal_lines[0]["status"], 403);
+    let request_lines = captured_logs.request_lines();
+    assert_eq!(request_lines.len(), 1);
+    assert_eq!(request_lines[0]["status"], 403);
 }
 
 #[sqlx::test]

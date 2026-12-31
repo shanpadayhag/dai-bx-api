@@ -21,6 +21,7 @@ Sign-in, code and email limits belong to Accounts: see "Anti-automation" in its 
 
 - **Writes:** 600 in 10 minutes per account, account changes included.
 - **Test notifications:** 5 an hour per account.
+- **Crash reports:** 20 an hour per account.
 - **Client IP:** it comes from `x-vercel-forwarded-for`, which Vercel sets. The API refuses every call that doesn't carry the website's `ORIGIN_SECRET` (F17), so a caller can't skip Vercel to pick their own IP address.
 
 ### Signing in (6.1.2, 6.1.3, 6.3.4)
@@ -164,11 +165,13 @@ Every level travels only over TLS. Logs follow the log inventory below, and rete
 
 | Log | Written by | Holds | Kept | Goes to |
 | --- | --- | --- | --- | --- |
-| API logs | `daibx-api-*` through `tracing`, as JSON | refused requests (route, status), internal errors; never bodies, cookies, tokens or content | 90 days prod, 30 dev | CloudWatch Logs, `ap-southeast-1` |
+| API logs | `daibx-api-*` through `tracing`, as JSON | one line per request (method, route pattern, status, duration, request id; `security_ref` only on a refused one), internal errors with the same request id, and crash reports from signed-in pages (`src/features/browser_errors/`); never bodies, cookies, tokens or content | 90 days prod, 30 dev | CloudWatch Logs, `ap-southeast-1` |
 | Scheduler logs | `daibx-scheduler-*` | each run's counts, push send failures | 90 days prod, 30 dev | CloudWatch Logs, `ap-southeast-1` |
 | Security log | the API, table `security_events` | sign-ins through Accounts, refused sign-in returns, ended sessions, refresh token reuse, push devices added and removed, erasure; with time, IP, user agent and a pseudonymous `security_ref` | 12 months | Supabase |
 | Vercel request logs | Vercel | request lines for pages and `/backend` | Vercel's own retention | Vercel |
-| CI logs | GitHub Actions | build, test and deploy steps; secrets masked | GitHub's retention | GitHub |
+| CI logs | GitHub Actions | build, test, deploy and backup steps, the last with row counts only; secrets masked | GitHub's retention | GitHub |
+
+CloudWatch counts `ERROR` lines and crash reports, and an alarm emails the owner (`ops/set-up-alarms.sh`, [runbook](../runbook.md)). The email names the alarm and carries no log content.
 
 Logs go nowhere else: no third-party log service, no email of log content. The API's log calls are the only writers, and their fields are fixed in code.
 
@@ -482,14 +485,14 @@ Logs go nowhere else: no third-party log service, no email of log content. The A
 | # | Level | Requirement (paraphrased) | Status | Where, or why |
 | --- | --- | --- | --- | --- |
 | 16.1.1 | 2 | A log inventory exists | Met | "Log inventory" above |
-| 16.2.1 | 2 | Log entries carry when, where, who and what | Met | JSON log lines with time, route, status and `security_ref` (F2, F3); `src/core/logging.rs` tests, `tests/features/core/refusal_logging.rs` |
+| 16.2.1 | 2 | Log entries carry when, where, who and what | Met | JSON log lines with time, route, status and request id, and `security_ref` on a refusal (F2, F3); `src/core/logging.rs` tests, `tests/features/core/request_logging.rs` |
 | 16.2.2 | 2 | Log times are synchronized and in UTC | Met | UTC timestamps from the Lambda clock (F3); `src/core/logging.rs` tests |
 | 16.2.3 | 2 | Logs go only to documented destinations | Met | "Log inventory" above |
 | 16.2.4 | 2 | Logs use a format the processor can read | Met | one JSON object per line, read by CloudWatch (F3); `src/core/logging.rs` tests |
-| 16.2.5 | 2 | Sensitive data is logged only as its level allows | Met | log lines carry route templates, statuses and `security_ref`, never bodies, tokens, push addresses or content (F4); `src/core/logging.rs` tests, `tests/features/core/refusal_logging.rs` |
+| 16.2.5 | 2 | Sensitive data is logged only as its level allows | Met | log lines carry route templates, statuses and `security_ref`, never bodies, tokens, push addresses or content (F4); `src/core/logging.rs` tests, `tests/features/core/request_logging.rs` |
 | 16.3.1 | 2 | Authentication attempts are logged | Met | `src/features/security_log/entities/security_event.rs` |
-| 16.3.2 | 2 | Failed authorization is logged | Met | every 4xx is logged with its route template and status, never ids (F2); `tests/features/core/refusal_logging.rs` |
-| 16.3.3 | 2 | Security events and bypass attempts are logged | Met | refusals and security events are logged (F2) as well as recorded in `security_events`; `tests/features/core/refusal_logging.rs` |
+| 16.3.2 | 2 | Failed authorization is logged | Met | every 4xx is logged with its route template and status, never ids (F2); `tests/features/core/request_logging.rs` |
+| 16.3.3 | 2 | Security events and bypass attempts are logged | Met | refusals and security events are logged (F2) as well as recorded in `security_events`; `tests/features/core/request_logging.rs` |
 | 16.3.4 | 2 | Unexpected errors and control failures are logged | Met | `src/core/error.rs` |
 | 16.4.1 | 2 | Log data is encoded against injection | Met | a line break in a value stays inside one JSON entry (F3); `keeps_a_value_with_a_line_break_inside_one_entry` in `src/core/logging.rs` |
 | 16.4.2 | 2 | Logs are protected from access and change | Met | the app role can only add and read security log rows (F7); CloudWatch is readable only by the owner's AWS account; `tests/schema/app_database_role.rs` |
