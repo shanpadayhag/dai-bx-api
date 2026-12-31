@@ -49,6 +49,16 @@ In the Cloudflare dashboard, open **R2 → daibx-backups → nightly** and downl
 mv ~/Downloads/<name>.tar.age "$restore_folder/backup.tar.age"
 ```
 
+Check that it is the file the nightly job made. The SHA-256 the first command prints must be in the line the last one prints:
+
+```sh
+shasum -a 256 "$restore_folder/backup.tar.age"
+gh run list --repo shanpadayhag/dai-bx-api --workflow backup.yml --limit 20
+gh run view <run id from that night> --repo shanpadayhag/dai-bx-api --log | grep 'Backed up'
+```
+
+If they differ, someone replaced the file. Don't restore it: take the night before, and rotate the storage keys. GitHub keeps these logs for 90 days, longer than the backups.
+
 Copy the backup key in the password manager, and open the file. The key goes from the clipboard straight to `age` and is never saved:
 
 ```sh

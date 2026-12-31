@@ -91,6 +91,7 @@ seal() {
   sealed_bytes="$(wc -c <"$sealed_file" | tr -d ' ')"
   [ "$sealed_bytes" -le "$max_backup_bytes" ] \
     || fail "the file has $sealed_bytes bytes, more than $max_backup_bytes"
+  sealed_fingerprint="$(shasum -a 256 "$sealed_file" | cut -d ' ' -f 1)"
 }
 
 put_sealed_file() {
@@ -123,7 +124,8 @@ seal
 store
 prove_it_is_locked
 
-awk -F '\t' -v backup_name="$backup_name" -v sealed_bytes="$sealed_bytes" '
+awk -F '\t' -v backup_name="$backup_name" -v sealed_bytes="$sealed_bytes" \
+  -v sealed_fingerprint="$sealed_fingerprint" '
   { row_count += $2 }
-  END { printf "Backed up %d rows in %d tables to %s (%d bytes)\n", row_count, NR, backup_name, sealed_bytes }
+  END { printf "Backed up %d rows in %d tables to %s (%d bytes, SHA-256 %s)\n", row_count, NR, backup_name, sealed_bytes, sealed_fingerprint }
 ' "$backup_folder/rows.tsv"
