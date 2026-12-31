@@ -2,6 +2,7 @@
 set -euo pipefail
 umask 077
 export LC_ALL=C
+export AWS_REGION=auto
 export AWS_REQUEST_CHECKSUM_CALCULATION=when_required AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
 
 : "${BACKUP_DATABASE_URL:?}" "${RESTORE_DATABASE_URL:?}" "${BACKUP_PUBLIC_KEY:?}" "${BACKUPS_ENDPOINT:?}"
@@ -94,6 +95,12 @@ seal() {
   sealed_fingerprint="$(shasum -a 256 "$sealed_file" | cut -d ' ' -f 1)"
 }
 
+storage_error() {
+  local error_code
+  error_code="$(sed -nE 's/.*An error occurred \(([A-Za-z0-9]+)\).*/\1/p' "$errors_file" | head -n 1)"
+  printf '%s' "${error_code:-no answer}"
+}
+
 put_sealed_file() {
   aws s3api put-object --endpoint-url "$BACKUPS_ENDPOINT" --bucket "$backups_bucket" \
     --key "$backup_name" --body "$sealed_file" >/dev/null 2>"$errors_file"
@@ -102,17 +109,17 @@ put_sealed_file() {
 store() {
   local stored_bytes
   backup_name="nightly/$(tr -d ':' <"$backup_folder/started_at.txt").tar.age"
-  put_sealed_file || fail "the file could not be uploaded"
+  put_sealed_file || fail "the file could not be uploaded ($(storage_error))"
   stored_bytes="$(aws s3api head-object --endpoint-url "$BACKUPS_ENDPOINT" \
     --bucket "$backups_bucket" --key "$backup_name" --query ContentLength --output text \
-    2>"$errors_file")" || fail "the uploaded file could not be found again"
+    2>"$errors_file")" || fail "the uploaded file could not be found again ($(storage_error))"
   [ "$stored_bytes" = "$sealed_bytes" ] || fail "only $stored_bytes of $sealed_bytes bytes arrived"
 }
 
 prove_it_is_locked() {
   put_sealed_file && fail "the storage let a stored backup be replaced, so its lock is gone"
   grep -q ObjectLockedByBucketPolicy "$errors_file" \
-    || fail "the storage did not say whether the backup is locked"
+    || fail "the storage did not say whether the backup is locked ($(storage_error))"
 }
 
 open_snapshot
