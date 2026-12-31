@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Calls every read the pages make 50 times, then moves one card 50 times, as the throwaway
-# account from seed-search-year.sql. Delete that account afterwards.
+# Calls every read the pages make 50 times, then moves one card 50 times, each move ticking
+# 10 tasks, as the throwaway account from seed-search-year.sql. Delete that account afterwards.
 # It ends with a query for the function's own times, which are the ones the target is about.
 set -euo pipefail
 
@@ -19,7 +19,8 @@ trap 'rm -rf "${work_folder:?}"' EXIT
 )
 
 call_api() {
-  curl --silent --show-error --config "$work_folder/headers" "$@"
+  curl --silent --show-error --connect-timeout 5 --retry 4 --retry-all-errors --retry-delay 1 \
+    --config "$work_folder/headers" "$@"
 }
 
 pick() {
@@ -27,18 +28,18 @@ pick() {
 }
 
 time_calls() {
-  local label="$1" call_number answer
-  shift
-  : > "$work_folder/times"
+  local label="$1" address="$2" call_number refused_call
+  local requests=()
   for ((call_number = 1; call_number <= CALL_COUNT; call_number++)); do
-    answer="$(call_api --output /dev/null --write-out '%{http_code} %{time_total}' "$@")"
-    if [[ "${answer%% *}" != 200 ]]; then
-      echo "$label answered ${answer%% *}" >&2
-      exit 1
-    fi
-    echo "${answer#* }" >> "$work_folder/times"
+    requests+=(--output /dev/null "$address")
   done
-  sort -n "$work_folder/times" | awk -v label="$label" '
+  call_api --write-out '%{http_code} %{time_total}\n' "${requests[@]}" > "$work_folder/answers"
+  refused_call="$(awk '$1 != 200 { print $1; exit }' "$work_folder/answers")"
+  if [[ -n "$refused_call" ]]; then
+    echo "$label answered $refused_call" >&2
+    exit 1
+  fi
+  awk '{ print $2 }' "$work_folder/answers" | sort -n | awk -v label="$label" '
     { seconds[NR] = $1 }
     END { printf "%-42s round trip p50 %5.0f ms, p95 %5.0f ms\n", label,
       seconds[int(NR * 0.50 + 0.5)] * 1000, seconds[int(NR * 0.95 + 0.5)] * 1000 }'
@@ -48,49 +49,60 @@ time_read() {
   time_calls "GET $1" "$READS_API_URL$2"
 }
 
+send_json() {
+  local method="$1" path="$2" body="$3"
+  call_api --fail --request "$method" --header 'Content-Type: application/json' --data "$body" \
+    "$READS_API_URL$path"
+}
+
 time_card_moves() {
-  local call_number list_id status_code
+  local tasks move_id call_number answer
+  tasks="$(python3 -c 'import json, sys
+print(json.dumps({"name": "Card move timing", "tasks": [
+    {"name": f"Timed task {number}", "card": sys.argv[1], "tasks": []} for number in range(1, 11)]}))' "$card_id")"
+  send_json POST /task-groups/import "$tasks" > /dev/null
+  send_json PATCH "/lists/$second_list_id" '{"onEnter":"completeTasks"}' > /dev/null
   for ((call_number = 1; call_number <= CALL_COUNT; call_number++)); do
-    list_id="$first_list_id"
-    ((call_number % 2)) && list_id="$second_list_id"
-    status_code="$(call_api --output /dev/null --write-out '%{http_code}' \
-      --header 'Content-Type: application/json' \
-      --data "{\"listId\":\"$list_id\",\"position\":0}" "$READS_API_URL/cards/$card_id/move")"
-    if [[ "$status_code" != 200 ]]; then
-      echo "POST /cards/{card_id}/move answered $status_code" >&2
+    answer="$(send_json POST "/cards/$card_id/move" "{\"listId\":\"$second_list_id\",\"position\":0}")"
+    if [[ "$(pick 'answer["moveEffects"]["completedTaskCount"]' <<< "$answer")" != 10 ]]; then
+      echo "a card move didn't tick 10 tasks" >&2
       exit 1
     fi
+    move_id="$(pick 'answer["moveEffects"]["moveId"]' <<< "$answer")"
+    send_json POST "/cards/$card_id/moves/$move_id/undo" '{}' > /dev/null
   done
-  echo "POST /cards/{card_id}/move: $CALL_COUNT moves made"
+  echo "POST /cards/{card_id}/move: $CALL_COUNT moves made, each ticking 10 tasks and then undone"
 }
 
 board_id="$(call_api "$READS_API_URL/boards" | pick 'answer[0]["id"]')"
 call_api "$READS_API_URL/boards/$board_id" > "$work_folder/board"
 first_list_id="$(pick 'answer["lists"][0]["id"]' < "$work_folder/board")"
 second_list_id="$(pick 'answer["lists"][1]["id"]' < "$work_folder/board")"
-card_id="$(pick 'answer["lists"][0]["cards"][0]["id"]' < "$work_folder/board")"
+card_id="$(pick 'next(card["id"] for card in answer["cards"] if card["listId"] == answer["lists"][0]["id"])' < "$work_folder/board")"
 task_group_id="$(call_api "$READS_API_URL/task-groups" | pick 'answer[0]["id"]')"
 week_start="$(date -u +%Y-%m-%d)"
 
 started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-time_read /auth/session /auth/session
-time_read /account /account
-time_read /account/time-tracking /account/time-tracking
-time_read /account/notifications /account/notifications
-time_read /categories /categories
-time_read /task-groups /task-groups
-time_read '/task-groups/{id}/tasks' "/task-groups/$task_group_id/tasks"
-time_read /boards /boards
-time_read '/boards/{id}' "/boards/$board_id"
-time_read '/boards/{id}/archived-cards' "/boards/$board_id/archived-cards"
-time_read '/cards/{id}' "/cards/$card_id"
-time_read '/cards/{id}/history' "/cards/$card_id/history"
-time_read '/lists/{id}/export' "/lists/$first_list_id/export"
-time_read '/calendar/events, a week' "/calendar/events?start=$week_start&days=7&timeZone=Asia/Manila"
-time_read /today/up-next /today/up-next
-time_read /activity /activity
-time_read /tracking/running /tracking/running
-time_read '/search?q=plan' '/search?q=plan'
+if [[ "${1:-}" != moves ]]; then
+  time_read /auth/session /auth/session
+  time_read /account /account
+  time_read /account/time-tracking /account/time-tracking
+  time_read /account/notifications /account/notifications
+  time_read /categories /categories
+  time_read /task-groups /task-groups
+  time_read '/task-groups/{id}/tasks' "/task-groups/$task_group_id/tasks"
+  time_read /boards /boards
+  time_read '/boards/{id}' "/boards/$board_id"
+  time_read '/boards/{id}/archived-cards' "/boards/$board_id/archived-cards"
+  time_read '/cards/{id}' "/cards/$card_id"
+  time_read '/cards/{id}/history' "/cards/$card_id/history"
+  time_read '/lists/{id}/export' "/lists/$first_list_id/export"
+  time_read '/calendar/events, a week' "/calendar/events?start=$week_start&days=7&timeZone=Asia/Manila"
+  time_read /today/up-next /today/up-next
+  time_read /activity /activity
+  time_read /tracking/running /tracking/running
+  time_read '/search?q=plan' '/search?q=plan'
+fi
 time_card_moves
 finished_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 

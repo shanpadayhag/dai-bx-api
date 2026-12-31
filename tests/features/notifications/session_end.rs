@@ -106,3 +106,42 @@ async fn signing_out_everywhere_in_accounts_removes_every_device(db_pool: PgPool
     assert_eq!(logout_response.status(), StatusCode::OK);
     assert_eq!(remaining_device_count, 0);
 }
+
+#[sqlx::test]
+async fn signing_out_everywhere_also_removes_a_device_whose_session_is_gone(db_pool: PgPool) {
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    let other_person = sign_in_new_person(&db_pool).await;
+    register_from(&db_pool, &signed_in_person.session_cookies, "phone").await;
+    register_from(&db_pool, &other_person.session_cookies, "other").await;
+    sqlx::query("DELETE FROM sessions")
+        .execute(&db_pool)
+        .await
+        .expect("purging sessions should succeed");
+    let fake_accounts = FakeAccounts::start().await;
+
+    let logout_response = post_logout_token(
+        &db_pool,
+        &fake_accounts,
+        &fake_accounts.logout_token(
+            &signed_in_person.accounts_person,
+            "message-1",
+            BACKCHANNEL_LOGOUT_EVENT,
+            None,
+        ),
+    )
+    .await;
+
+    assert_eq!(logout_response.status(), StatusCode::OK);
+    let remaining_owner_emails: Vec<String> = sqlx::query_scalar(
+        "SELECT users.email::text FROM push_devices JOIN users ON users.id = push_devices.user_id",
+    )
+    .fetch_all(&db_pool)
+    .await
+    .expect("listing devices should succeed");
+    assert_eq!(remaining_owner_emails, vec![other_person.email.clone()]);
+    assert!(
+        recorded_event_types(&db_pool, &signed_in_person.email)
+            .await
+            .contains(&SecurityEventType::PushDeviceRemoved)
+    );
+}

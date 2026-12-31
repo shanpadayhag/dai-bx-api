@@ -5,6 +5,7 @@ pub mod record_push_device_event;
 pub mod register_push_device;
 pub mod remove_gone_push_device;
 pub mod remove_push_device;
+pub mod remove_push_devices_without_session;
 pub mod send_due_notifications;
 pub mod send_test_notification;
 pub mod update_notification_settings;

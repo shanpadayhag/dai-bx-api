@@ -111,27 +111,28 @@ impl RunColumnAutomations {
             .close_card_work
             .execute(&mut *connection, user_id, card_id, locked_group_ids)
             .await?;
-        for closed_event in &closed_events {
-            let (activity_subject, tracked_subject) = closed_event.activity_subject();
-            self.record_activity
-                .execute(
-                    &mut *connection,
-                    NewActivityEntry {
-                        user_id,
-                        occurred_at: now,
-                        subject: activity_subject,
-                        details: ActivityDetails::finished(
-                            tracked_subject,
-                            closed_event.id,
-                            closed_event.starts_at,
-                            closed_event.ends_at,
-                            now,
-                            false,
-                        ),
-                    },
-                )
-                .await?;
-        }
+        let finished_entries = closed_events
+            .iter()
+            .map(|closed_event| {
+                let (activity_subject, tracked_subject) = closed_event.activity_subject();
+                NewActivityEntry {
+                    user_id,
+                    occurred_at: now,
+                    subject: activity_subject,
+                    details: ActivityDetails::finished(
+                        tracked_subject,
+                        closed_event.id,
+                        closed_event.starts_at,
+                        closed_event.ends_at,
+                        now,
+                        false,
+                    ),
+                }
+            })
+            .collect();
+        self.record_activity
+            .execute_all(&mut *connection, finished_entries)
+            .await?;
         Ok(closed_events.iter().map(StoppedEvent::from).collect())
     }
 
@@ -155,21 +156,21 @@ impl RunColumnAutomations {
                 now,
             )
             .await?;
-        for linked_task in completed_tasks.iter().filter(|task| task.is_linked) {
-            self.record_activity
-                .execute(
-                    &mut *connection,
-                    NewActivityEntry {
-                        user_id,
-                        occurred_at: now,
-                        subject: ActivitySubject::Task(linked_task.id),
-                        details: ActivityDetails::TaskCompleted {
-                            is_subtask: linked_task.is_subtask,
-                        },
-                    },
-                )
-                .await?;
-        }
+        let completed_entries = completed_tasks
+            .iter()
+            .filter(|task| task.is_linked)
+            .map(|linked_task| NewActivityEntry {
+                user_id,
+                occurred_at: now,
+                subject: ActivitySubject::Task(linked_task.id),
+                details: ActivityDetails::TaskCompleted {
+                    is_subtask: linked_task.is_subtask,
+                },
+            })
+            .collect();
+        self.record_activity
+            .execute_all(&mut *connection, completed_entries)
+            .await?;
         Ok(completed_tasks
             .into_iter()
             .map(|completed_task| completed_task.id)

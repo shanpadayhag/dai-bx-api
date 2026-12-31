@@ -1,3 +1,4 @@
+use serde_json::Value;
 use sqlx::PgExecutor;
 use uuid::Uuid;
 
@@ -9,14 +10,18 @@ use crate::features::activity::entities::activity_page::ActivityQuery;
 use crate::features::activity::error::ActivityError;
 
 #[derive(Default)]
-pub struct PostgresActivitySource;
+struct NewEntryRows {
+    ids: Vec<Uuid>,
+    user_ids: Vec<Uuid>,
+    occurred_at_millis: Vec<i64>,
+    kinds: Vec<String>,
+    task_ids: Vec<Option<Uuid>>,
+    card_ids: Vec<Option<Uuid>>,
+    details: Vec<Value>,
+}
 
-impl PostgresActivitySource {
-    pub async fn insert(
-        &self,
-        executor: impl PgExecutor<'_>,
-        new_activity_entry: NewActivityEntry,
-    ) -> Result<Uuid, sqlx::Error> {
+impl NewEntryRows {
+    fn push(&mut self, new_activity_entry: NewActivityEntry) -> Result<(), sqlx::Error> {
         let (task_id, card_id) = match new_activity_entry.subject {
             ActivitySubject::Task(task_id) => (Some(task_id), None),
             ActivitySubject::Card(card_id) => (None, Some(card_id)),
@@ -26,46 +31,79 @@ impl PostgresActivitySource {
             .details
             .into_stored()
             .map_err(|details_error| sqlx::Error::Encode(Box::new(details_error)))?;
-        let entry_id = Uuid::now_v7();
+        self.ids.push(Uuid::now_v7());
+        self.user_ids.push(new_activity_entry.user_id);
+        self.occurred_at_millis
+            .push(new_activity_entry.occurred_at.unix_millis());
+        self.kinds.push(kind);
+        self.task_ids.push(task_id);
+        self.card_ids.push(card_id);
+        self.details.push(details);
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub struct PostgresActivitySource;
+
+impl PostgresActivitySource {
+    pub async fn insert(
+        &self,
+        executor: impl PgExecutor<'_>,
+        new_activity_entry: NewActivityEntry,
+    ) -> Result<Uuid, sqlx::Error> {
+        self.insert_all(executor, vec![new_activity_entry])
+            .await?
+            .pop()
+            .ok_or(sqlx::Error::RowNotFound)
+    }
+
+    pub async fn insert_all(
+        &self,
+        executor: impl PgExecutor<'_>,
+        new_activity_entries: Vec<NewActivityEntry>,
+    ) -> Result<Vec<Uuid>, sqlx::Error> {
+        let mut entry_rows = NewEntryRows::default();
+        for new_activity_entry in new_activity_entries {
+            entry_rows.push(new_activity_entry)?;
+        }
+        if entry_rows.ids.is_empty() {
+            return Ok(Vec::new());
+        }
         sqlx::query!(
             "INSERT INTO activity_entries
                  (id, user_id, occurred_at, kind, task_id, card_id, title, context_name, details)
-             VALUES (
-                 $1,
-                 $2,
-                 'epoch'::timestamptz + $3::bigint * interval '1 millisecond',
-                 $4,
-                 $5,
-                 $6,
-                 CASE
-                     WHEN $5::uuid IS NOT NULL THEN
-                         (SELECT name FROM tasks WHERE id = $5 AND user_id = $2)
-                     WHEN $6::uuid IS NOT NULL THEN
-                         (SELECT title FROM cards WHERE id = $6 AND user_id = $2)
-                 END,
-                 CASE
-                     WHEN $5::uuid IS NOT NULL THEN
-                         (SELECT task_groups.name
-                          FROM tasks JOIN task_groups ON task_groups.id = tasks.group_id
-                          WHERE tasks.id = $5 AND tasks.user_id = $2)
-                     WHEN $6::uuid IS NOT NULL THEN
-                         (SELECT boards.name
-                          FROM cards JOIN boards ON boards.id = cards.board_id
-                          WHERE cards.id = $6 AND cards.user_id = $2)
-                 END,
-                 $7
-             )",
-            entry_id,
-            new_activity_entry.user_id,
-            new_activity_entry.occurred_at.unix_millis(),
-            kind,
-            task_id,
-            card_id,
-            details,
+             SELECT
+                 new_entries.id,
+                 new_entries.user_id,
+                 'epoch'::timestamptz + new_entries.occurred_at_millis * interval '1 millisecond',
+                 new_entries.kind,
+                 new_entries.task_id,
+                 new_entries.card_id,
+                 coalesce(tasks.name, cards.title),
+                 coalesce(task_groups.name, boards.name),
+                 new_entries.details
+             FROM unnest(
+                 $1::uuid[], $2::uuid[], $3::bigint[], $4::text[], $5::uuid[], $6::uuid[], $7::jsonb[]
+             ) AS new_entries
+                 (id, user_id, occurred_at_millis, kind, task_id, card_id, details)
+             LEFT JOIN tasks
+                 ON tasks.id = new_entries.task_id AND tasks.user_id = new_entries.user_id
+             LEFT JOIN task_groups ON task_groups.id = tasks.group_id
+             LEFT JOIN cards
+                 ON cards.id = new_entries.card_id AND cards.user_id = new_entries.user_id
+             LEFT JOIN boards ON boards.id = cards.board_id",
+            &entry_rows.ids,
+            &entry_rows.user_ids,
+            &entry_rows.occurred_at_millis,
+            &entry_rows.kinds,
+            &entry_rows.task_ids as &[Option<Uuid>],
+            &entry_rows.card_ids as &[Option<Uuid>],
+            &entry_rows.details,
         )
         .execute(executor)
         .await?;
-        Ok(entry_id)
+        Ok(entry_rows.ids)
     }
 
     pub async fn list(

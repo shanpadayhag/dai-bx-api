@@ -11,8 +11,8 @@ pub fn write_key(user_id: Uuid) -> String {
     format!("write:{user_id}")
 }
 
-pub fn test_push_key(device_id: Uuid) -> String {
-    format!("test_push:{device_id}")
+pub fn test_push_key(user_id: Uuid) -> String {
+    format!("test_push:{user_id}")
 }
 
 pub fn browser_error_report_key(user_id: Uuid) -> String {

@@ -238,6 +238,19 @@ impl PostgresPushDeviceSource {
         .await
     }
 
+    pub async fn delete_without_session(
+        &self,
+        executor: impl PgExecutor<'_>,
+        user_id: Uuid,
+    ) -> Result<Vec<Uuid>, sqlx::Error> {
+        sqlx::query_scalar!(
+            "DELETE FROM push_devices WHERE user_id = $1 AND session_id IS NULL RETURNING id",
+            user_id
+        )
+        .fetch_all(executor)
+        .await
+    }
+
     pub async fn mark_delivered(
         &self,
         executor: impl PgExecutor<'_>,

@@ -9,6 +9,7 @@ use crate::features::backchannel::entities::backchannel_message::{
     BackchannelInstruction, BackchannelMessage, read_backchannel_message,
 };
 use crate::features::backchannel::error::BackchannelError;
+use crate::features::notifications::actions::remove_push_devices_without_session::RemovePushDevicesWithoutSession;
 use crate::features::security_log::actions::record_security_event::RecordSecurityEvent;
 use crate::features::security_log::entities::security_event::{
     NewSecurityEvent, SecurityEventDetails, SecurityEventType,
@@ -34,6 +35,7 @@ pub struct ActOnBackchannelMessage<'a> {
     postgres_backchannel_jti_source: PostgresBackchannelJtiSource,
     find_user_by_id: FindUserById,
     revoke_accounts_sessions: RevokeAccountsSessions,
+    remove_push_devices_without_session: RemovePushDevicesWithoutSession,
     delete_user: DeleteUser,
     record_security_event: RecordSecurityEvent,
 }
@@ -50,6 +52,7 @@ impl<'a> ActOnBackchannelMessage<'a> {
             postgres_backchannel_jti_source: PostgresBackchannelJtiSource,
             find_user_by_id: FindUserById::new(),
             revoke_accounts_sessions: RevokeAccountsSessions::new(),
+            remove_push_devices_without_session: RemovePushDevicesWithoutSession::new(),
             delete_user: DeleteUser::new(),
             record_security_event: RecordSecurityEvent::new(),
         }
@@ -116,6 +119,11 @@ impl<'a> ActOnBackchannelMessage<'a> {
                     .revoke_accounts_sessions
                     .execute(&mut *connection, found_user.id, accounts_sid)
                     .await?;
+                if accounts_sid.is_none() {
+                    self.remove_push_devices_without_session
+                        .execute(&mut *connection, found_user.id, request_context)
+                        .await?;
+                }
                 (
                     SecurityEventType::SessionRevoked,
                     SecurityEventDetails::default()

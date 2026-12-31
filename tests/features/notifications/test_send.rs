@@ -114,6 +114,23 @@ async fn a_sixth_test_send_in_an_hour_returns_429(db_pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn registering_the_device_again_does_not_buy_more_test_sends(db_pool: PgPool) {
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    let push_service = push_service_answering(201).await;
+    let first_device_id = register_device_id(&db_pool, &signed_in_person, "phone").await;
+    point_device_at_fake_push_service(&db_pool, &first_device_id, &push_service).await;
+    for _ in 0..5 {
+        let response = send_test(&db_pool, &signed_in_person, &first_device_id).await;
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+    let second_device_id = register_device_id(&db_pool, &signed_in_person, "laptop").await;
+
+    let response = send_test(&db_pool, &signed_in_person, &second_device_id).await;
+
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[sqlx::test]
 async fn a_test_send_to_another_persons_device_returns_404(db_pool: PgPool) {
     let owner = sign_in_new_person(&db_pool).await;
     let other_person = sign_in_new_person(&db_pool).await;
