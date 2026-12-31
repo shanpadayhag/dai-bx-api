@@ -68,9 +68,16 @@ for function_name in $LOG_GROUPS_WITH_FAULTS; do
   count_log_lines "$function_name" daibx-faults Faults '{ $.level = "ERROR" }'
 done
 count_log_lines daibx-api-prod daibx-browser-errors BrowserErrors '{ $.message = "browser error" }'
+count_log_lines daibx-scheduler-prod daibx-page-down PagesDown '{ $.message = "page down" }'
 
 create_alarm daibx-faults "Something failed inside DaiBX or Accounts." \
   --namespace "$METRIC_NAMESPACE" --metric-name Faults \
+  --period "$FIVE_MINUTES" --evaluation-periods 1 \
+  --comparison-operator GreaterThanOrEqualToThreshold --threshold 1 \
+  --treat-missing-data notBreaching
+
+create_alarm daibx-page-down "The site, the API or the sign-in page doesn't open." \
+  --namespace "$METRIC_NAMESPACE" --metric-name PagesDown \
   --period "$FIVE_MINUTES" --evaluation-periods 1 \
   --comparison-operator GreaterThanOrEqualToThreshold --threshold 1 \
   --treat-missing-data notBreaching

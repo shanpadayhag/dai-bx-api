@@ -1,5 +1,5 @@
 use std::env;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use daibx_api::core::config::vapid_settings::VapidSettings;
 use daibx_api::core::database::database_connect_options;
@@ -11,6 +11,10 @@ use daibx_api::features::cards::actions::archive_idle_cards::ArchiveIdleCards;
 use daibx_api::features::notifications::actions::send_due_notifications::{
     PUSH_SEND_BUDGET, PushTally, SendDueNotifications,
 };
+use daibx_api::features::uptime::actions::find_pages_down::FindPagesDown;
+use daibx_api::features::uptime::entities::watched_page::{
+    WatchedPage, is_watch_minute, parse_watched_pages,
+};
 use lambda_http::lambda_runtime::{self, LambdaEvent, service_fn};
 use reqwest::Client;
 use serde_json::{Value, json};
@@ -18,6 +22,7 @@ use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 
 const DATABASE_ACQUIRE_TIMEOUT: Duration = Duration::from_secs(5);
+const SECOND_LOOK_DELAY: Duration = Duration::from_secs(10);
 
 struct PushSending {
     http_client: Client,
@@ -43,6 +48,26 @@ async fn send_due_notifications(
         tracing::error!(error = %push_error, "due notifications could not be sent");
         PushTally::default()
     })
+}
+
+async fn watch_pages(http_client: &Client, watched_pages: &[WatchedPage]) {
+    let unix_seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed_time| elapsed_time.as_secs());
+    if watched_pages.is_empty() || !is_watch_minute(unix_seconds) {
+        return;
+    }
+    let pages_down = FindPagesDown::new(http_client, SECOND_LOOK_DELAY)
+        .execute(watched_pages)
+        .await;
+    for page_down in &pages_down {
+        tracing::warn!(address = page_down.address, reason = %page_down.reason, "page down");
+    }
+    tracing::info!(
+        watched_count = watched_pages.len(),
+        down_count = pages_down.len(),
+        "pages looked at"
+    );
 }
 
 async fn run_minute_jobs(
@@ -96,8 +121,20 @@ async fn main() -> Result<(), lambda_runtime::Error> {
         })
         .ok();
     let push_sending = push_sending.as_ref();
-    lambda_runtime::run(service_fn(|_: LambdaEvent<Value>| {
-        run_minute_jobs(db_pool, push_sending)
+    let watched_pages = parse_watched_pages(&env::var("WATCHED_PAGES").unwrap_or_default())
+        .inspect_err(|pages_error| {
+            tracing::error!(error = %pages_error, "no page is watched until WATCHED_PAGES is right");
+        })
+        .unwrap_or_default();
+    let watched_pages = watched_pages.as_slice();
+    let page_client = build_http_client();
+    let page_client = &page_client;
+    lambda_runtime::run(service_fn(|_: LambdaEvent<Value>| async move {
+        let ((), jobs_result) = tokio::join!(
+            watch_pages(page_client, watched_pages),
+            run_minute_jobs(db_pool, push_sending)
+        );
+        jobs_result
     }))
     .await
 }

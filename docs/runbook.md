@@ -121,9 +121,16 @@ gh run list --repo shanpadayhag/dai-bx-api --workflow backup.yml --limit 5
 
 **Try first:** if the job is switched off, which GitHub does after 60 quiet days, turn it on with `gh workflow enable backup.yml --repo shanpadayhag/dai-bx-api`. If it failed, open the run: the failed step says whether it was the login, a table that changed, the count or the storage. Then start it by hand and see it finish. Never skip the count to make it pass.
 
-## The outside check says something is down
+## daibx-page-down
 
-**What it means:** UptimeRobot couldn't open the site, the API or the sign-in page. It looks every 5 minutes from outside AWS and Vercel, and writes again when the page is back.
+**What it means:** the site, the API or the sign-in page didn't open, twice within a minute. The scheduler looks every 5 minutes, through Vercel, at the pages named in its `WATCHED_PAGES` setting. It runs on AWS, so if AWS itself is down in Singapore no email comes.
+
+**Look at:** which page, and why.
+
+```sh
+aws logs filter-log-events --log-group-name /aws/lambda/daibx-scheduler-prod --region ap-southeast-1 \
+  --filter-pattern '{ $.message = "page down" }' --max-items 5 --query 'events[].message' --output text
+```
 
 | Which one | Where the trouble probably is |
 | --- | --- |

@@ -1,7 +1,7 @@
 # Statement of Applicability
 
 - **Owner:** Shan Padayhag
-- **Version:** 2026-12-30, for api v1.13.0 and web v3.13.0
+- **Version:** 2026-12-31, for api v1.14.1 and web v3.14.1
 - **Next review:** 2027-06-30
 
 Every control in Annex A of ISO/IEC 27001:2022, and where DaiBX stands on it. The numbers are the standard's. The labels are ours, because the standard's text is copyrighted: read it for the exact wording. This is a self-assessment, not a certificate: see [How DaiBX manages security](isms.md).
@@ -109,7 +109,7 @@ DaiBX has no office or server room. Its servers belong to AWS, Supabase and Verc
 | 8.13 | Backups | In place | [backup](policies/backup.md): encrypted, made every night, restored and counted before it is stored |
 | 8.14 | Spare capacity | Accepted risk | R-18: one region and one database |
 | 8.15 | Logging | In place | "Log inventory" in the [ASVS record](../security/asvs-l2.md) |
-| 8.16 | Watching for trouble | In place | eight alarms email the owner: [`ops/set-up-alarms.sh`](../../ops/set-up-alarms.sh), the [runbook](../runbook.md), and an outside check every 5 minutes |
+| 8.16 | Watching for trouble | In place | nine alarms email the owner: [`ops/set-up-alarms.sh`](../../ops/set-up-alarms.sh), the [runbook](../runbook.md), and the scheduler opening the public pages every 5 minutes |
 | 8.17 | Clocks | In place | every service uses its cloud's clock and UTC: 16.2.2 in the [ASVS record](../security/asvs-l2.md) |
 | 8.18 | Powerful tools | In place | the scripts in `ops/` need the database owner role, which the app doesn't have |
 | 8.19 | Installing software in production | In place | only what CI built, or a recorded exception: [change management](policies/change-management.md) |

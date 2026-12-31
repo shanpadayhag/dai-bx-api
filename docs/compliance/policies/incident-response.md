@@ -19,8 +19,8 @@ When unsure, it is an incident until shown otherwise.
 
 - A private report, as [SECURITY.md](../../../SECURITY.md) describes, answered within 7 days.
 - The control check, code scanning, the dependency audits, or an alert from a platform.
-- An alarm. Eight of them watch the logs, the functions, the scheduler and the nightly backup, and email the owner. The [runbook](../../runbook.md) says what each one means and what to try first.
-- An outside check, which opens the site, the API and the sign-in page every 5 minutes.
+- An alarm. Nine of them watch the logs, the functions, the scheduler and the nightly backup, and email the owner. The [runbook](../../runbook.md) says what each one means and what to try first.
+- One of those alarms comes from the scheduler opening the site, the API and the sign-in page every 5 minutes, the way a visitor would.
 
 ## What happens
 
