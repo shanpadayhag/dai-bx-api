@@ -58,7 +58,6 @@ jobs:
           BACKUPS_ENDPOINT: ${{ vars.BACKUPS_ENDPOINT }}
           AWS_ACCESS_KEY_ID: ${{ secrets.BACKUPS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUPS_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: auto
         run: ./ops/backup-database.sh
 
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2

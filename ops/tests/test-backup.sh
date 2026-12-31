@@ -3,7 +3,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/support.sh"
 
 export BACKUPS_ENDPOINT="http://127.0.0.1:$storage_port"
-export AWS_ACCESS_KEY_ID=made-up AWS_SECRET_ACCESS_KEY=made-up AWS_DEFAULT_REGION=auto AWS_MAX_ATTEMPTS=1
+export AWS_ACCESS_KEY_ID=made-up AWS_SECRET_ACCESS_KEY=made-up AWS_REGION=ap-southeast-1 AWS_MAX_ATTEMPTS=1
 storage_folder="$test_folder/storage"
 behaviour_file="$test_folder/behaviour"
 key_file="$test_folder/key.txt"
@@ -148,7 +148,7 @@ check "and nothing is stored" stored_nothing
 unset MAX_BACKUP_BYTES
 
 check "a refused upload fails the night" \
-  with_storage_that refuses-uploads fails_saying 'the file could not be uploaded'
+  with_storage_that refuses-uploads fails_saying 'the file could not be uploaded (AccessDenied)'
 check "a half-stored file fails the night" \
   with_storage_that loses-the-end fails_saying 'only [0-9]* of [0-9]* bytes arrived'
 check "a storage without its lock fails the night" \
