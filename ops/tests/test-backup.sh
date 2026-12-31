@@ -93,10 +93,11 @@ export BACKUP_PUBLIC_KEY
 check "a good night succeeds" back_up
 sed 's/^/      /' "$output_file"
 check "the log is one line, with counts only" grep -qE \
-  '^Backed up [0-9]+ rows in 45 tables to nightly/[0-9TZ-]+\.tar\.age \([0-9]+ bytes\)$' "$output_file"
+  '^Backed up [0-9]+ rows in 45 tables to nightly/[0-9TZ-]+\.tar\.age \([0-9]+ bytes, SHA-256 [0-9a-f]{64}\)$' "$output_file"
 check "nothing else is logged" is_same "$(wc -l <"$output_file" | tr -d ' ')" 1
 check "one file is stored" is_same "$(ls "$storage_folder" | wc -l | tr -d ' ')" 1
 sealed_file="$(ls "$storage_folder"/*)"
+check "the log has the stored file's fingerprint" grep -q "$(shasum -a 256 "$sealed_file" | cut -d ' ' -f 1)" "$output_file"
 check "the sealed file shows no text" is_refused grep -qa 'Person 1' "$sealed_file"
 check "it stays shut for another key" is_refused \
   age --decrypt --identity "$test_folder/other-key.txt" --output /dev/null "$sealed_file"
