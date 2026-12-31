@@ -1,14 +1,19 @@
 import hashlib
+import os
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-port, folder, behaviour_file = int(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+port, folder, behaviour_file = int(sys.argv[1]), os.path.realpath(sys.argv[2]), Path(sys.argv[3])
 
 
 class FakeStorage(BaseHTTPRequestHandler):
     def stored_file(self):
-        return folder / self.path.split("?")[0].strip("/").replace("/", "__")
+        file_name = self.path.split("?")[0].strip("/").replace("/", "__")
+        file_path = os.path.normpath(os.path.join(folder, file_name))
+        if not file_path.startswith(folder + os.sep):
+            raise ValueError("the key names a file outside the storage folder")
+        return Path(file_path)
 
     def refuse(self, status, code):
         body = f"<Error><Code>{code}</Code><Message>{code}</Message></Error>".encode()
