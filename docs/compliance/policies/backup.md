@@ -1,34 +1,40 @@
 # Backup policy
 
 - **Owner:** Shan Padayhag
-- **Version:** 2026-12-30
-- **Next review:** 2027-06-30
+- **Version:** 2027-01-05
+- **Next review:** 2027-07-05
 
-**DaiBX keeps no backups.** The owner decided that on 2026-11-19. If the database is lost, what people wrote is gone.
+DaiBX and Accounts share one database, and one backup covers both. It is made every night, encrypted before it leaves the machine that makes it, and kept for 14 days.
 
-## Why it says so here
+## What we aim for
 
-A policy that promises backups nobody makes is worse than none. This one records the decision, what it means, and when it is made again.
+- **At most a day of work is lost.** Up to 48 hours in the worst case, if a night fails.
+- **Back within a day** of the owner starting the restore.
 
-## What this means
+## How it works
 
-- Nothing can be restored: not after a supplier's failure, a bad migration, or a mistake.
-- A deleted account is really gone, at once. No copy brings it back.
-- Restoring can't be tested, so there is no evidence of a tested restore.
+- `.github/workflows/backup.yml` runs every night at about 18:37 UTC, and can be started by hand. Only `master` can run it.
+- It signs in to the database as `daibx_backup`, which can read every table and change none.
+- Every backup is **restored into an empty database and counted, table by table, before it is stored**. If a count differs, nothing is stored and the night fails.
+- It is encrypted with a public key. The private key is not on GitHub, not at Cloudflare and not in the database.
+- It is stored in a private Cloudflare R2 bucket. A lock stops anyone, the job included, from changing or deleting a file for 13 days. A rule deletes it after 14.
 
-It is an accepted risk, R-09, for an invite-only service whose owner is its main user.
+## What isn't in it
 
-## What still protects the data
+Sessions, tokens, unfinished sign-ins, counters, notification devices and alerts waiting to be sent. After a restore people sign in again and turn notifications back on.
 
-- Supabase looks after the disks the database is on. That does nothing against deletion.
-- The app's own account, `daibx_app`, can't drop or change tables.
-- Migrations run on development first, and against a fresh database in CI.
-- Changes that must succeed together run in one transaction.
+## Deleted people
+
+A deleted person is gone from every backup within 15 days. After a restore, everyone who deleted their account since that backup is deleted again before the app opens.
+
+## The key
+
+The private key is in the owner's password manager and in a second place that is not the owner's computer. **Without it, no backup can be opened by anyone.** Losing it means making a new pair, and backups made before that stay closed.
+
+## Restoring
+
+[`ops/restore-backup.md`](../../../ops/restore-backup.md) has the steps for damaged data and for a lost database. A restore is practised twice a year and after every change to the backup job, and the date goes in the evidence index.
 
 ## What can be rebuilt
 
 The code, the schema and these documents are in git, on GitHub and on the owner's computer. Secrets are in the password manager.
-
-## When it is decided again
-
-Before sign-ups open to everyone. From then on, other people's data is at stake, not mainly the owner's.

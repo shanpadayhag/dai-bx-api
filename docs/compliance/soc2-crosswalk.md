@@ -45,5 +45,5 @@ DaiBX does not have a SOC 2 report. One is written by an independent auditor. Th
 | CC7.4 | Responding to incidents | Covered | 5.24, 5.26 | |
 | CC7.5 | Recovering | Partly covered | 5.27, 5.30, 8.13 | code can be redeployed; lost data can't be restored |
 | CC8.1 | Managing change | Covered | 8.4, 8.31, 8.32 | |
-| CC9.1 | Preparing for disruption | Not met | 5.29, 5.30, 8.13, 8.14 | one region, one database, no backups |
+| CC9.1 | Preparing for disruption | Partly covered | 5.29, 5.30, 8.13, 8.14 | nightly backups and practised restores; one region, one database |
 | CC9.2 | Managing suppliers | Partly covered | 5.19, 5.20, 5.21, 5.22 | suppliers' own reports haven't been collected |
