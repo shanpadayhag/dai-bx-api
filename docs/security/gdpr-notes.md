@@ -1,6 +1,6 @@
 # GDPR notes
 
-What personal data DaiBX holds, why, where, for how long, and how it's deleted. This covers everything stored as of api v1.13.0: identity from Accounts, sessions, tasks, the board, the calendar, time tracking, schedules and notifications. DaiBX keeps no backups of its own. What to do if data is lost or exposed is in `breach-procedure.md`.
+What personal data DaiBX holds, why, where, for how long, and how it's deleted. This covers everything stored as of api v1.13.0: identity from Accounts, sessions, tasks, the board, the calendar, time tracking, schedules and notifications. What to do if data is lost or exposed is in `breach-procedure.md`.
 
 ## Accounts and DaiBX
 
@@ -20,6 +20,8 @@ DaiBX is run by its owner, Shan Padayhag, as an invite-only personal service; Ac
 | AWS Lambda | runs the API and the minute scheduler; keeps their logs in CloudWatch | Singapore (ap-southeast-1) |
 | Vercel | serves the web app and forwards `/backend` requests to the API | its global edge network; requests pass through and Vercel keeps its own short-lived request logs |
 | Browser push services (Apple, Google, Mozilla, Microsoft) | deliver notifications to each device a person turned them on for; the device's browser decides which service | their own infrastructure; each message is encrypted for the device (`aes128gcm`), so the service sees only its size, time to live and urgency, never the text |
+| Cloudflare R2 | stores the nightly backup, encrypted before it arrives, in a private bucket | Asia-Pacific |
+| GitHub Actions | makes each backup on a machine that is thrown away afterwards, and keeps no copy | wherever GitHub runs it |
 
 ## What's stored, and why
 
@@ -41,8 +43,9 @@ Data minimisation: each item exists because a feature needs it, and nothing is c
 | Back-channel message ids from Accounts | acting on each sign-out or erase message once | legitimate interest in security |
 | Throttle counters, keyed by account | capping writes and test notifications | legitimate interest in security |
 | Security log: event type, time, IP address, user agent, a few non-personal details | detecting and investigating attacks on sessions | legitimate interest in security |
+| Nightly backup: DaiBX's data and Accounts' in one encrypted file, without the rows of sessions, session tokens, sign-in requests, back-channel message ids, throttle counters, notification devices and notification deliveries | bringing people's data back if the database is lost | legitimate interest in keeping people's data safe |
 
-Tasks, notes, calendar events and time entries are free text, and people write health, money and family details into them. DaiBX treats that content as possibly sensitive personal information: it is never logged, never sent to any service except the database, and only its owner's signed-in sessions can read it. The app connects to the database as `daibx_app`, a role limited to the app's own tables.
+Tasks, notes, calendar events and time entries are free text, and people write health, money and family details into them. DaiBX treats that content as possibly sensitive personal information: it is never logged, never sent to any service except the database and the encrypted backup, and only its owner's signed-in sessions can read it. The app connects to the database as `daibx_app`, a role limited to the app's own tables.
 
 ## Cookies
 
@@ -72,6 +75,7 @@ The security log never holds passwords, tokens, codes, secrets or email addresse
 | Notification devices | removed in Settings, the session that added it is ended, the push service reports it gone, or the account is deleted |
 | Notification deliveries | 2 days, then deleted by the scheduler |
 | Security log | 12 months, then deleted by the daily purge |
+| Nightly backup | 14 days, then deleted by the bucket's own rule within a day, so a deleted person is gone from every backup within 15 days |
 | Lambda and scheduler logs in CloudWatch | 90 days in production, 30 in development |
 
 The purge is `purge_expired_auth_data()`, which runs daily at 03:17 UTC through Supabase's `pg_cron` in each environment (`ops/schedule-purge.sql`).
@@ -82,7 +86,9 @@ A person deletes their account in Accounts, which asks for the password and a co
 - the account row and everything it owns is deleted: sessions, tokens, notification devices and deliveries, and every task, board, card, calendar event, time entry and schedule;
 - the security log keeps its rows, and an `account_deleted` row is added with `erased_by: accounts`. With the account gone, its `security_ref` matches nothing, so the rows can't be tied back to the person. They're deleted after 12 months like any other.
 
-If DaiBX can't be reached, Accounts keeps retrying the message; one that still fails after 7 days goes to the operator (Accounts' notes, "Erasure"). There's no grace period and no undo. DaiBX keeps no backups, so nothing brings a deleted account back, and CloudWatch logs age out on their own schedule.
+If DaiBX can't be reached, Accounts keeps retrying the message; one that still fails after 7 days goes to the operator (Accounts' notes, "Erasure"). There's no grace period and no undo. CloudWatch logs age out on their own schedule.
+
+**Backups.** A deleted person stays in the encrypted backups made before the deletion until the last of them is deleted, within 15 days. After a restore, everyone Accounts deleted since that backup is deleted again before the app opens (`ops/restore-backup.md`), so a backup never brings a deleted person back.
 
 ## Not yet offered
 

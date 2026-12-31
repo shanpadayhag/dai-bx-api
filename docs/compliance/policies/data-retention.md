@@ -1,8 +1,8 @@
 # Data retention policy
 
 - **Owner:** Shan Padayhag
-- **Version:** 2026-12-30
-- **Next review:** 2027-06-30
+- **Version:** 2027-01-05
+- **Next review:** 2027-07-05
 
 How long DaiBX keeps things, and how they go away. The [GDPR notes](../../security/gdpr-notes.md) have the full table, for each kind of data.
 
@@ -17,11 +17,12 @@ How long DaiBX keeps things, and how they go away. The [GDPR notes](../../securi
 | Sessions, tokens, sign-in requests, counters | until they expire, at most 30 days | the daily purge |
 | Notification deliveries | 2 days | the scheduler |
 | Security log | 12 months | the daily purge |
+| Nightly backup | 14 days, gone within 15 | the storage bucket's own rule |
 | Logs in CloudWatch, DaiBX's and Accounts' | 90 days in production, 30 in development | AWS |
 
 ## Deleting an account
 
-It takes effect at once, in one transaction, and removes everything the person owned. The security log keeps its rows, which no longer lead to anyone. There is no backup to clean up. `tests/schema/account_deletion_cascade.rs` fails when a new table is left out.
+It takes effect at once, in one transaction, and removes everything the person owned. The security log keeps its rows, which no longer lead to anyone. Backups made before the deletion are gone within 15 days, and a restore deletes the person again. `tests/schema/account_deletion_cascade.rs` fails when a new table is left out.
 
 ## Records about DaiBX itself
 

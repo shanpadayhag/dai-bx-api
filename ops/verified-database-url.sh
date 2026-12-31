@@ -11,3 +11,10 @@ verified_database_url() {
   printf '%s%ssslmode=verify-full&sslrootcert=%s' \
     "$database_url" "$query_separator" "$certificate_path"
 }
+
+reachable_database_url() {
+  case "$1" in
+    *@localhost[:/]* | *@127.0.0.1[:/]*) printf '%s' "$1" ;;
+    *) verified_database_url "$1" ;;
+  esac
+}

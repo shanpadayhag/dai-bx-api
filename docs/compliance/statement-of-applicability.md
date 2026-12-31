@@ -47,7 +47,7 @@ Every control in Annex A of ISO/IEC 27001:2022, and where DaiBX stands on it. Th
 | 5.27 | Learning from incidents | In place | section 5 of the [breach procedure](../security/breach-procedure.md) |
 | 5.28 | Collecting evidence | In place | a security log the app can't alter: `tests/schema/app_database_role.rs`; a private incident register |
 | 5.29 | Security during a disruption | Partly in place | R-18: a hand deploy keeps the same build and secrets, and is caught up afterwards; nothing else is planned |
-| 5.30 | Ready to keep running | Accepted risk | R-09, R-18: one region, one database, no backups |
+| 5.30 | Ready to keep running | Partly in place | [backup](policies/backup.md) and practised restore steps in [`ops/restore-backup.md`](../../ops/restore-backup.md); R-18: one region, one database |
 | 5.31 | Laws and contracts | In place | RA 10173 and the GDPR: [ISMS page](isms.md#who-relies-on-daibx-and-what-they-need), [GDPR notes](../security/gdpr-notes.md) |
 | 5.32 | Intellectual property | In place | [MIT licence](../../LICENSE); dependencies come under open-source licences, looked through on 2026-12-30 |
 | 5.33 | Protecting records | In place | git history, a security log the app can only add to, and the periods in [data retention](policies/data-retention.md) |
@@ -106,7 +106,7 @@ DaiBX has no office or server room. Its servers belong to AWS, Supabase and Verc
 | 8.10 | Deleting information | In place | `tests/schema/account_deletion_cascade.rs`, `tests/features/auth/backchannel.rs`, [data retention](policies/data-retention.md) |
 | 8.11 | Masking data | In place | logs carry a random reference, never a name, email or content: `src/core/logging.rs` |
 | 8.12 | Stopping leaks | In place | secret scanning refuses a push; pages may call only their own site: `web:src/core/security/security-headers.ts` |
-| 8.13 | Backups | Accepted risk | R-09: there are none, see [backup](policies/backup.md) |
+| 8.13 | Backups | In place | [backup](policies/backup.md): encrypted, made every night, restored and counted before it is stored |
 | 8.14 | Spare capacity | Accepted risk | R-18: one region and one database |
 | 8.15 | Logging | In place | "Log inventory" in the [ASVS record](../security/asvs-l2.md) |
 | 8.16 | Watching for trouble | Partly in place | R-16: logs are kept and read when needed; no alarm watches them |
