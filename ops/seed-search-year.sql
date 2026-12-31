@@ -32,8 +32,8 @@ AS $$
     ) AS picked_words
 $$;
 
-INSERT INTO users (id, security_ref, name, email, password_hash, terms_version, terms_presented_at)
-VALUES (gen_random_uuid(), gen_random_uuid(), 'Search Timing', :'email', '$argon2id$not-a-password', 'draft-1', now());
+INSERT INTO users (id, security_ref, name, email)
+VALUES (gen_random_uuid(), gen_random_uuid(), 'Search Timing', :'email');
 
 CREATE TEMP TABLE seed_owner ON COMMIT DROP AS
 SELECT id AS user_id FROM users WHERE email = :'email';

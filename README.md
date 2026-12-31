@@ -156,6 +156,7 @@ The rest of the API:
 | POST | `/push-devices` | `{"endpoint","keys":{"p256dh","auth"},"deviceName","timeZone"}` from the browser's push subscription → `201` with the device, `200` when this endpoint was already registered; `422` for an endpoint outside Apple, Google, Mozilla and Microsoft's push services; `409` past 10 devices |
 | DELETE | `/push-devices/{id}` | → `200 {"status":"deleted"}`; `404` for someone else's device |
 | POST | `/push-devices/{id}/test` | `{}` → `200 {"status":"sent"}` after the push service accepts a test notification; `410` when it no longer knows the device (which is removed), `502` when it refuses; `429` after 5 an hour per device |
+| POST | `/client-errors` | `{"kind","page","version","frames":[{"file","line","column"}]}` when a page of the app breaks → `204`, and one `browser error` log line; `422` for anything that isn't a known error kind, a known page or a position in the app's own scripts, so nothing a person wrote can reach the log; `429` after 20 an hour |
 
 Every error comes back as `{ "error": "<safe message>" }`.
 

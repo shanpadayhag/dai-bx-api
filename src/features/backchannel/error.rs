@@ -1,5 +1,6 @@
 use crate::core::error::AppError;
 use crate::features::accounts_client::error::AccountsClientError;
+use crate::features::notifications::error::NotificationError;
 use crate::features::security_log::entities::security_event::ForbiddenDetail;
 use crate::features::security_log::error::SecurityLogError;
 use crate::features::sessions::error::SessionError;
@@ -24,6 +25,7 @@ macro_rules! backchannel_error_from_internal {
 backchannel_error_from_internal!(
     AccountsClientError,
     ForbiddenDetail,
+    NotificationError,
     SecurityLogError,
     SessionError,
     UserError,

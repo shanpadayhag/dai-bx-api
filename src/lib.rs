@@ -13,13 +13,13 @@ use tower_http::timeout::TimeoutLayer;
 use crate::core::middlewares::client_ip::attach_client_ip;
 use crate::core::middlewares::csrf_protection::require_same_origin_json;
 use crate::core::middlewares::origin_secret::require_origin_secret;
-use crate::core::middlewares::refusal_log::log_refused_request;
+use crate::core::middlewares::request_log::log_request;
 use crate::core::middlewares::response_headers::add_response_headers;
 use crate::core::state::AppState;
 use crate::features::{
-    account, activity, auth, backchannel, board_lists, board_properties, boards, calendar_events,
-    card_schedules, cards, categories, health, notifications, planning, search, task_groups, tasks,
-    today, tracking,
+    account, activity, auth, backchannel, board_lists, board_properties, boards, browser_errors,
+    calendar_events, card_schedules, cards, categories, health, notifications, planning, search,
+    task_groups, tasks, today, tracking,
 };
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
@@ -28,7 +28,7 @@ const MAX_REQUEST_BODY_BYTES: usize = 64 * 1024;
 pub fn app(app_state: AppState) -> Router {
     let middleware_stack = ServiceBuilder::new()
         .layer(middleware::from_fn(add_response_headers))
-        .layer(middleware::from_fn(log_refused_request))
+        .layer(middleware::from_fn(log_request))
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
             REQUEST_TIMEOUT,
@@ -54,6 +54,7 @@ pub fn app(app_state: AppState) -> Router {
         .nest("/today", today::router::router())
         .merge(board_lists::router::router())
         .merge(board_properties::router::router())
+        .merge(browser_errors::router::router())
         .merge(card_schedules::router::router())
         .merge(cards::router::router())
         .merge(tasks::router::router())

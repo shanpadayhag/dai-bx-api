@@ -21,6 +21,7 @@ Sign-in, code and email limits belong to Accounts: see "Anti-automation" in its 
 
 - **Writes:** 600 in 10 minutes per account, account changes included.
 - **Test notifications:** 5 an hour per account.
+- **Crash reports:** 20 an hour per account.
 - **Client IP:** it comes from `x-vercel-forwarded-for`, which Vercel sets. The API refuses every call that doesn't carry the website's `ORIGIN_SECRET` (F17), so a caller can't skip Vercel to pick their own IP address.
 
 ### Signing in (6.1.2, 6.1.3, 6.3.4)
@@ -78,7 +79,10 @@ Per account and per call, enforced in code with a test each:
 | Limit | Value |
 | --- | --- |
 | Writes | 600 in 10 minutes per account (`allow_write`); more get `429` |
-| Test notifications | 5 an hour per account |
+| Test notifications | 5 an hour per account, however many devices it has |
+| Notification devices | 10 per account |
+| Crash reports | 20 an hour per account |
+| Blocks in one accepted plan | 200 |
 | Properties per board | 20 |
 | Options per property | 50 |
 | Schedules per card | 20 |
@@ -129,6 +133,8 @@ Rules: keys come only from a cryptographic random source, never from code or the
 | Accounts | `dai-bx.vercel.app/backend/auth/backchannel`, through the web proxy | sign-out and erase messages | HTTPS, a signed logout token |
 | EventBridge | the scheduler Lambda | the minute run | AWS-internal invoke |
 | GitHub Actions | Supabase, AWS Lambda | migrations, deploys | TLS; short-lived AWS role for deploys |
+| GitHub Actions, nightly | Supabase, Cloudflare R2 (`daibx-backups`), CloudWatch | the backup, and the note that it was made | TLS; the `daibx_backup` login, a key for that bucket only, a short-lived AWS role; encrypted before upload |
+| CloudWatch alarms | the owner's email, through SNS | telling the owner that something is wrong | the alarm's name only |
 
 That table is the allowlist. The database and Accounts addresses are fixed by configuration (`DATABASE_URL`, `ACCOUNTS_ISSUER`). A push address comes from the person's browser, so it is accepted only as plain `https` on one of the four push services above, with no login or port, at most 1,000 characters (`src/features/notifications/entities/push_endpoint.rs`). No request can name any other host, URL or file for the server to fetch, and the HTTP client follows no redirects (`src/core/http_client.rs`), so a request can't send the server anywhere else.
 
@@ -154,7 +160,10 @@ Every level travels only over TLS. Logs follow the log inventory below, and rete
 | Function | Cost | Guard |
 | --- | --- | --- |
 | Sign-in return | one HTTPS call to Accounts, and a JWKS fetch at most once a minute | 5-second timeout; the sign-in request is single use |
-| Sending notifications | one HTTPS call per device | 5-second timeout per call; test notifications 5 an hour |
+| Sending notifications | one HTTPS call per device | 5-second timeout per call; at most 10 devices and 5 test notifications an hour per account |
+| Starting a sign-in | one row, without a session | the origin secret; rows are cleared daily; no count (R-21) |
+| Search | a text search over the person's own rows | needs a session; a page size and the request timeout |
+| Planning a day | reads the person's tasks and events, then up to 200 inserts on accepting | needs a session; one day per request, 200 blocks, the write limit |
 | Group import | up to 1 MB of JSON and 2,000 inserts | the limits above, one transaction |
 | Calendar range reads | expanding repeating events | at most 7 days per request, 999 occurrences per series |
 | The minute scheduler | due schedules, idle cards and notifications | 100 schedules and 100 cards per run |
@@ -164,11 +173,13 @@ Every level travels only over TLS. Logs follow the log inventory below, and rete
 
 | Log | Written by | Holds | Kept | Goes to |
 | --- | --- | --- | --- | --- |
-| API logs | `daibx-api-*` through `tracing`, as JSON | refused requests (route, status), internal errors; never bodies, cookies, tokens or content | 90 days prod, 30 dev | CloudWatch Logs, `ap-southeast-1` |
+| API logs | `daibx-api-*` through `tracing`, as JSON | one line per request (method, route pattern, status, duration, request id; `security_ref` only on a refused one), refused sign-in returns with their reason, internal errors with the same request id, and crash reports from signed-in pages (`src/features/browser_errors/`); never bodies, cookies, tokens or content | 90 days prod, 30 dev | CloudWatch Logs, `ap-southeast-1` |
 | Scheduler logs | `daibx-scheduler-*` | each run's counts, push send failures | 90 days prod, 30 dev | CloudWatch Logs, `ap-southeast-1` |
-| Security log | the API, table `security_events` | sign-ins through Accounts, refused sign-in returns, ended sessions, refresh token reuse, push devices added and removed, erasure; with time, IP, user agent and a pseudonymous `security_ref` | 12 months | Supabase |
+| Security log | the API, table `security_events` | sign-ins through Accounts, ended sessions, refresh token reuse, push devices added and removed, erasure; with time, IP, user agent and a pseudonymous `security_ref` | 12 months | Supabase |
 | Vercel request logs | Vercel | request lines for pages and `/backend` | Vercel's own retention | Vercel |
-| CI logs | GitHub Actions | build, test and deploy steps; secrets masked | GitHub's retention | GitHub |
+| CI logs | GitHub Actions | build, test, deploy and backup steps, the last with row counts only; secrets masked | GitHub's retention | GitHub |
+
+CloudWatch counts `ERROR` lines and crash reports, and an alarm emails the owner (`ops/set-up-alarms.sh`, [runbook](../runbook.md)). The email names the alarm and carries no log content.
 
 Logs go nowhere else: no third-party log service, no email of log content. The API's log calls are the only writers, and their fields are fixed in code.
 
@@ -218,7 +229,7 @@ Logs go nowhere else: no third-party log service, no email of log content. The A
 | 2.3.2 | 2 | Business limits are enforced as documented | Met | "Business limits" above |
 | 2.3.3 | 2 | Business operations commit or roll back as a whole | Met | actions run in database transactions, for example `src/features/auth/actions/finish_accounts_sign_in.rs` |
 | 2.3.4 | 2 | Locks stop limited resources being over-allocated | Met | changes take the parent's lock before checking a limit: `src/features/boards/actions/lock_board.rs` |
-| 2.4.1 | 2 | Anti-automation limits excessive use | Met | 600 writes in 10 minutes per account, account changes included (F10); `tests/features/account/write_limit.rs` |
+| 2.4.1 | 2 | Anti-automation limits excessive use | Met, documented deviation | 600 writes in 10 minutes per account, account changes included (F10); `tests/features/account/write_limit.rs`. Reads (search, planning, calendar) need a session and have no count of their own: each is bounded by a page size or date range and the request timeout. Starting a sign-in needs no session and is not counted; its rows are cleared daily (accepted, R-21) |
 
 ## V3 Web Frontend Security
 
@@ -238,7 +249,7 @@ Logs go nowhere else: no third-party log service, no email of log content. The A
 | 3.4.6 | 2 | `frame-ancestors` prevents embedding | Met | `frame-ancestors 'none'` in the CSP (F13); `web:src/security-headers.test.ts` |
 | 3.5.1 | 1 | Cross-origin requests to sensitive functions are rejected | Met | non-GET requests need `Sec-Fetch-Site: same-origin`, or an `Origin` listed in `APP_ORIGINS`, and a JSON body: `src/core/middlewares/csrf_protection.rs`; `tests/features/core/csrf_protection.rs` |
 | 3.5.2 | 1 | If relying on CORS preflight, it can't be bypassed | Not applicable | DaiBX doesn't rely on CORS; the API sends no CORS headers, and 3.5.1's checks apply instead |
-| 3.5.3 | 1 | Sensitive functions use unsafe HTTP methods | Met | every change is `POST` or `PATCH`; `GET` endpoints only read |
+| 3.5.3 | 1 | Sensitive functions use unsafe HTTP methods | Met | every change is `POST`, `PATCH`, `PUT` or `DELETE`; `GET` endpoints only read, except the two sign-in steps, which are redirects that can't change anything a person made (7.6.2) |
 | 3.5.4 | 2 | Separate applications live on separate hostnames | Met | DaiBX has one web app, on `dai-bx.vercel.app` (v2 and its site were retired on 2026-10-29); each API Lambda has its own Function URL host |
 | 3.5.5 | 2 | `postMessage` origins and syntax are checked | Not applicable | the web app listens for no `postMessage` events |
 | 3.7.1 | 2 | Only supported client technologies are used | Met | current browsers' standard features, with no plugins |
@@ -328,13 +339,13 @@ Logs go nowhere else: no third-party log service, no email of log content. The A
 | 7.3.2 | 2 | An absolute lifetime forces re-authentication | Met | 30 days: `get_session_returns_401_for_a_session_older_than_30_days` |
 | 7.4.1 | 1 | Ended sessions can't be used again | Met | `revoked_at` is checked on every request and refresh: `sign_out_revokes_this_session_only` |
 | 7.4.2 | 1 | Deleting an account ends all its sessions | Met | Accounts' erase message deletes the person, and sessions cascade with the user row: `an_erase_removes_the_person_and_keeps_the_security_log` in `tests/features/auth/backchannel.rs`. There is no disabled-account state |
-| 7.4.3 | 2 | Other sessions can be ended after an authentication factor changes | Met | a password change, reset or authenticator replacement in Accounts ends the person's DaiBX sessions through a back-channel logout: `a_sign_out_without_a_session_id_ends_every_session` in `tests/features/auth/backchannel.rs` |
+| 7.4.3 | 2 | Other sessions can be ended after an authentication factor changes | Met | a password change, reset or authenticator replacement in Accounts ends all of the person's DaiBX sessions, in this browser too, through one back-channel logout without a session id (Accounts v1.0.2 on), and removes their notification devices, also one whose session has run out: `a_sign_out_without_a_session_id_ends_every_session` in `tests/features/auth/backchannel.rs`, `signing_out_everywhere_also_removes_a_device_whose_session_is_gone` in `tests/features/notifications/session_end.rs` |
 | 7.4.4 | 2 | Sign-out is easy to reach on every authenticated page | Met | the sidebar's account card on every app page, and Settings: `web:src/features/auth/components/sidebar-account.tsx`. Signing out also ends the Accounts session in that browser |
 | 7.4.5 | 2 | Administrators can end a user's sessions or everyone's | Met | DaiBX has no admin accounts; the operator runs `ops/end-account-sessions.sql` or `ops/end-all-sessions.sql` (README) |
 | 7.5.1 | 2 | Changing security-relevant attributes needs full re-authentication | Moved to Accounts | email, password, recovery codes, authenticator and deletion are changed in Accounts, which asks for the password and a code |
-| 7.5.2 | 2 | Users can see their sessions and end any after re-authenticating | Met | Accounts' devices list shows each Accounts session; ending one there, after the password, ends the DaiBX sessions started from it. The account page can also sign the person out of DaiBX alone |
+| 7.5.2 | 2 | Users can see their sessions and end any after re-authenticating | Met | Accounts' devices list shows each Accounts session; ending one there, after the password, ends the DaiBX sessions started from it. A DaiBX session whose Accounts session has run out isn't in that list; "Sign out everywhere" in Accounts ends it, and so does a password change. The account page can also sign the person out of DaiBX alone |
 | 7.6.1 | 2 | Relying-party and identity-provider sessions behave as documented | Met | Accounts' record, "Single sign-on between Accounts and the apps"; DaiBX's side in `tests/features/auth/accounts_sign_in.rs` and `backchannel.rs` |
-| 7.6.2 | 2 | Sessions are created only by an explicit user action | Met | a DaiBX session is created only by a completed Accounts sign-in the browser started from `/sign-in` |
+| 7.6.2 | 2 | Sessions are created only by an explicit user action | Met, documented deviation | a DaiBX session is created only by a completed Accounts sign-in this browser started. Another website can open `/auth/sign-in/start`; with a live Accounts session that signs the person in to their own DaiBX account without a click. Nothing is shown to that website and no data changes, so it is accepted |
 
 ## V8 Authorization
 
@@ -364,7 +375,7 @@ Logs go nowhere else: no third-party log service, no email of log content. The A
 
 | # | Level | Requirement (paraphrased) | Status | Where, or why |
 | --- | --- | --- | --- | --- |
-| 10.1.1 | 2 | Tokens go only to components that need them | Met | the ID token goes from Accounts to the API only; the browser carries only the one-time code. The API keeps the ID token server-side for `id_token_hint`, which travels once in the sign-out address to Accounts, as OIDC RP-Initiated Logout defines; by then it has expired (5 minutes) and it names only the person and session |
+| 10.1.1 | 2 | Tokens go only to components that need them | Met, documented deviation | the ID token goes from Accounts to the API only; the browser carries only the one-time code. The API keeps the ID token server-side for `id_token_hint`, which travels once in the sign-out address to Accounts, as OIDC RP-Initiated Logout defines. It holds the account id, the session id, and the person's name and email. By then it has expired (5 minutes), so it can't sign anyone in, but it can stay in that browser's history (accepted, R-22) |
 | 10.1.2 | 2 | Authorization responses match the started flow | Met | `state` is bound to the `__Host-daibx_sign_in` cookie and a stored, single-use, 10-minute sign-in request, compared in constant time: `src/features/auth/actions/finish_accounts_sign_in.rs` |
 | 10.2.1 | 2 | The code flow resists request forgery | Met | PKCE `S256` with a 256-bit verifier sealed in the stored request, plus `state` and `nonce`: `src/features/sign_in_requests/` |
 | 10.2.2 | 2 | Clients resist mix-up attacks | Met | the callback's `iss` must equal `ACCOUNTS_ISSUER`, and so must the ID token's: `tests/features/auth/accounts_sign_in.rs` |
@@ -405,7 +416,7 @@ Logs go nowhere else: no third-party log service, no email of log content. The A
 | 11.2.3 | 2 | Primitives give at least 128 bits of security | Met | AES-256-GCM, SHA-256 and ES256 on P-256 |
 | 11.3.1 | 1 | Insecure block modes and padding are unused | Met | AES-GCM only: `src/core/security/totp_secret_cipher.rs` |
 | 11.3.2 | 1 | Only approved ciphers and modes are used | Met | AES-256-GCM: `src/core/security/totp_secret_cipher.rs` |
-| 11.3.3 | 2 | Encrypted data is protected from modification | Met | authenticated encryption, bound to the user id: `src/core/security/totp_secret_cipher.rs` |
+| 11.3.3 | 2 | Encrypted data is protected from modification | Met | authenticated encryption, bound to the id of the sign-in request it belongs to: `src/core/security/totp_secret_cipher.rs` |
 | 11.4.1 | 1 | Only approved hash functions are used | Met | SHA-256 for stored tokens; the SHA-1 uses (authenticator codes, the breached-password check) moved to Accounts with api v1.11.0, see its D2 |
 | 11.4.2 | 2 | Passwords use an approved slow hash | Moved to Accounts | DaiBX stores no passwords since api v1.11.0 |
 | 11.4.3 | 2 | Hashes used for integrity are collision resistant | Met | SHA-256, and the ES256 signatures on Accounts' tokens and VAPID |
@@ -432,8 +443,8 @@ Logs go nowhere else: no third-party log service, no email of log content. The A
 | # | Level | Requirement (paraphrased) | Status | Where, or why |
 | --- | --- | --- | --- | --- |
 | 13.1.1 | 2 | All communication needs are documented | Met | "Services DaiBX talks to" above |
-| 13.2.1 | 2 | Backend connections use individual service accounts | Met, documented deviation | separate database roles: `daibx_app` for the app (F7), the owner role only for migrations and the `ops/` scripts (`invite_operator` was dropped with api v1.11.0); DaiBX's own client id and secret at Accounts; secrets stay in encrypted environment settings (D2) |
-| 13.2.2 | 2 | Backend connections use least privilege | Met | the app connects as `daibx_app`, with table reads and writes only (F7); `tests/schema/app_database_role.rs`, `tests/features/core/app_database_role.rs` |
+| 13.2.1 | 2 | Backend connections use individual service accounts | Met, documented deviation | separate database roles: `daibx_app` for the app (F7), `daibx_backup` for the nightly backup, the owner role only for migrations and the `ops/` scripts (`invite_operator` was dropped with api v1.11.0); DaiBX's own client id and secret at Accounts; secrets stay in encrypted environment settings (D2) |
+| 13.2.2 | 2 | Backend connections use least privilege | Met | the app connects as `daibx_app`, with table reads and writes only (F7); the nightly backup connects as `daibx_backup`, which can read every row of DaiBX and Accounts, because a backup needs that, and can change none (`ops/create-backup-role.sql`, `ops/tests/test-backup.sh`); `tests/schema/app_database_role.rs`, `tests/features/core/app_database_role.rs` |
 | 13.2.3 | 2 | Service credentials aren't defaults | Met | Supabase, Accounts and the VAPID key issue no default secrets |
 | 13.2.4 | 2 | Outbound destinations are allowlisted | Met | "Services DaiBX talks to" above |
 | 13.2.5 | 2 | The server can reach only allowlisted resources | Met | "Services DaiBX talks to" above |
@@ -451,7 +462,7 @@ Logs go nowhere else: no third-party log service, no email of log content. The A
 | --- | --- | --- | --- | --- |
 | 14.1.1 | 2 | Sensitive data is identified and classified | Met | "Data classification" above |
 | 14.1.2 | 2 | Each protection level has documented requirements | Met | "Data classification" above |
-| 14.2.1 | 1 | Sensitive data stays out of URLs | Met | DaiBX sends no emailed links. The sign-in return carries only Accounts' single-use code and the state in its query, as OAuth requires, and the expired ID token travels once in the sign-out address (10.1.1) |
+| 14.2.1 | 1 | Sensitive data stays out of URLs | Met, documented deviation | DaiBX sends no emailed links. The sign-in return carries only Accounts' single-use code and the state in its query, as OAuth requires, and the expired ID token, which holds the person's name and email, travels once in the sign-out address (10.1.1, R-22) |
 | 14.2.2 | 2 | Sensitive data isn't cached by server components | Met | `Cache-Control: no-store` on every API response (F1); `tests/features/core/response_headers.rs` |
 | 14.2.3 | 2 | Sensitive data doesn't reach untrusted parties | Met | the web app has no analytics or trackers: `web:package.json` |
 | 14.2.4 | 2 | Protection rules for sensitive data are applied | Met | "Data classification" above |
@@ -482,14 +493,14 @@ Logs go nowhere else: no third-party log service, no email of log content. The A
 | # | Level | Requirement (paraphrased) | Status | Where, or why |
 | --- | --- | --- | --- | --- |
 | 16.1.1 | 2 | A log inventory exists | Met | "Log inventory" above |
-| 16.2.1 | 2 | Log entries carry when, where, who and what | Met | JSON log lines with time, route, status and `security_ref` (F2, F3); `src/core/logging.rs` tests, `tests/features/core/refusal_logging.rs` |
+| 16.2.1 | 2 | Log entries carry when, where, who and what | Met | JSON log lines with time, route, status and request id, and `security_ref` on a refusal (F2, F3); `src/core/logging.rs` tests, `tests/features/core/request_logging.rs` |
 | 16.2.2 | 2 | Log times are synchronized and in UTC | Met | UTC timestamps from the Lambda clock (F3); `src/core/logging.rs` tests |
 | 16.2.3 | 2 | Logs go only to documented destinations | Met | "Log inventory" above |
 | 16.2.4 | 2 | Logs use a format the processor can read | Met | one JSON object per line, read by CloudWatch (F3); `src/core/logging.rs` tests |
-| 16.2.5 | 2 | Sensitive data is logged only as its level allows | Met | log lines carry route templates, statuses and `security_ref`, never bodies, tokens, push addresses or content (F4); `src/core/logging.rs` tests, `tests/features/core/refusal_logging.rs` |
-| 16.3.1 | 2 | Authentication attempts are logged | Met | `src/features/security_log/entities/security_event.rs` |
-| 16.3.2 | 2 | Failed authorization is logged | Met | every 4xx is logged with its route template and status, never ids (F2); `tests/features/core/refusal_logging.rs` |
-| 16.3.3 | 2 | Security events and bypass attempts are logged | Met | refusals and security events are logged (F2) as well as recorded in `security_events`; `tests/features/core/refusal_logging.rs` |
+| 16.2.5 | 2 | Sensitive data is logged only as its level allows | Met | log lines carry route templates, statuses and `security_ref`, never bodies, tokens, push addresses or content (F4); `src/core/logging.rs` tests, `tests/features/core/request_logging.rs` |
+| 16.3.1 | 2 | Authentication attempts are logged | Met | completed sign-ins are security events (`src/features/security_log/entities/security_event.rs`). A refused return from Accounts has no known person yet, so it is a log line with its reason, not a security event (`src/features/auth/handlers/get_callback.rs`). Wrong passwords and codes happen in Accounts and are in its security log |
+| 16.3.2 | 2 | Failed authorization is logged | Met | every 4xx is logged with its route template and status, never ids (F2); `tests/features/core/request_logging.rs` |
+| 16.3.3 | 2 | Security events and bypass attempts are logged | Met | refusals and security events are logged (F2) as well as recorded in `security_events`; `tests/features/core/request_logging.rs` |
 | 16.3.4 | 2 | Unexpected errors and control failures are logged | Met | `src/core/error.rs` |
 | 16.4.1 | 2 | Log data is encoded against injection | Met | a line break in a value stays inside one JSON entry (F3); `keeps_a_value_with_a_line_break_inside_one_entry` in `src/core/logging.rs` |
 | 16.4.2 | 2 | Logs are protected from access and change | Met | the app role can only add and read security log rows (F7); CloudWatch is readable only by the owner's AWS account; `tests/schema/app_database_role.rs` |
@@ -512,7 +523,7 @@ Logs go nowhere else: no third-party log service, no email of log content. The A
 
 ## Endpoint test coverage
 
-Every endpoint has feature tests for success and for each error status it returns. `403` (cross-site request) and `415` (not JSON) come from shared middleware and are tested once in `tests/features/core/csrf_protection.rs`; the `403` for a call without the website's origin secret is tested once in `tests/features/core/origin_secret.rs`. A request that times out answers `408`, from the shared timeout layer.
+Every endpoint has feature tests, in the folder of its feature under `tests/features/`. `tests/features/core/cross_account_access.rs` tries every route with another person's account. The table lists the sign-in and account endpoints, with every status each returns. `403` (cross-site request) and `415` (not JSON) come from shared middleware and are tested once in `tests/features/core/csrf_protection.rs`; the `403` for a call without the website's origin secret is tested once in `tests/features/core/origin_secret.rs`. A request that times out answers `408`, from the shared timeout layer.
 
 | Endpoint | Statuses | Tests |
 | --- | --- | --- |

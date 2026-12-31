@@ -1,8 +1,8 @@
 # Incident response policy
 
 - **Owner:** Shan Padayhag
-- **Version:** 2026-12-30
-- **Next review:** 2027-06-30
+- **Version:** 2027-01-05
+- **Next review:** 2027-07-05
 
 What counts as an incident, and what happens then. The steps themselves are in the [breach procedure](../../security/breach-procedure.md).
 
@@ -19,7 +19,8 @@ When unsure, it is an incident until shown otherwise.
 
 - A private report, as [SECURITY.md](../../../SECURITY.md) describes, answered within 7 days.
 - The control check, code scanning, the dependency audits, or an alert from a platform.
-- Logs, which the owner reads when something looks wrong. No alarm watches them yet.
+- An alarm. Eight of them watch the logs, the functions, the scheduler and the nightly backup, and email the owner. The [runbook](../../runbook.md) says what each one means and what to try first.
+- An outside check, which opens the site, the API and the sign-in page every 5 minutes.
 
 ## What happens
 

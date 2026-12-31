@@ -142,21 +142,21 @@ impl<'a> UndoCardMove<'a> {
                 reversed_card_work.uncheck_cutoffs,
             )
             .await?;
-        for linked_task in reopened_tasks.iter().filter(|task| task.is_linked) {
-            self.record_activity
-                .execute(
-                    &mut *connection,
-                    NewActivityEntry {
-                        user_id: reversed_card_work.user_id,
-                        occurred_at: now,
-                        subject: ActivitySubject::Task(linked_task.id),
-                        details: ActivityDetails::TaskReopened {
-                            is_subtask: linked_task.is_subtask,
-                        },
-                    },
-                )
-                .await?;
-        }
+        let reopened_entries = reopened_tasks
+            .iter()
+            .filter(|task| task.is_linked)
+            .map(|linked_task| NewActivityEntry {
+                user_id: reversed_card_work.user_id,
+                occurred_at: now,
+                subject: ActivitySubject::Task(linked_task.id),
+                details: ActivityDetails::TaskReopened {
+                    is_subtask: linked_task.is_subtask,
+                },
+            })
+            .collect();
+        self.record_activity
+            .execute_all(&mut *connection, reopened_entries)
+            .await?;
         Ok(())
     }
 

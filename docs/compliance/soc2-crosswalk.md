@@ -40,7 +40,7 @@ DaiBX does not have a SOC 2 report. One is written by an independent auditor. Th
 | CC6.7 | Data on the move | Partly covered | 5.14, 7.9, 8.24 | the owner's computer is being finished |
 | CC6.8 | Unwanted software | Partly covered | 8.7, 8.19 | the computer relies on what macOS includes |
 | CC7.1 | Finding weaknesses | Covered | 8.8, 8.9, 8.28 | |
-| CC7.2 | Watching for trouble | Partly covered | 8.15, 8.16 | no alarm watches the logs yet |
+| CC7.2 | Watching for trouble | Covered | 8.15, 8.16 | |
 | CC7.3 | Judging events | Covered | 5.25 | |
 | CC7.4 | Responding to incidents | Covered | 5.24, 5.26 | |
 | CC7.5 | Recovering | Partly covered | 5.27, 5.30, 8.13 | code can be redeployed; lost data can't be restored |

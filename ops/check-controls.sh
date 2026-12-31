@@ -11,6 +11,9 @@ readonly PROD_FUNCTION_URL="https://feezjo6k7aw7kbbtgqhgojacre0menau.lambda-url.
 readonly OLDEST_PATCHED_MACOS_MAJOR=15
 readonly LONGEST_UNLOCKED_SECONDS=300
 readonly SHORTEST_HSTS_SECONDS=31536000
+readonly OLDEST_BACKUP_HOURS=48
+readonly FEWEST_SECURITY_TXT_DAYS=30
+readonly ALARM_NAMES="daibx-faults daibx-browser-errors daibx-api-crashes daibx-api-refused daibx-scheduler-failed daibx-scheduler-silent daibx-accounts-crashes daibx-backup-missing"
 
 passed_count=0
 failed_count=0
@@ -178,6 +181,32 @@ log_group_is_kept_for() {
   [[ "$actual_days" == "$expected_days" ]]
 }
 
+a_recent_backup_exists() {
+  local backup_count
+  backup_count="$(ask_aws cloudwatch get-metric-statistics --namespace DaiBX --metric-name BackupMade \
+    --statistics Sum --period 3600 --start-time "$(date -u -v"-${OLDEST_BACKUP_HOURS}H" +%Y-%m-%dT%H:%M:%SZ)" \
+    --end-time "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --query 'length(Datapoints)')" || return 1
+  [[ "$backup_count" -gt 0 ]]
+}
+
+every_alarm_is_on() {
+  local alarm_name alarms_on
+  alarms_on="$(ask_aws cloudwatch describe-alarms --alarm-name-prefix daibx- \
+    --query 'MetricAlarms[?ActionsEnabled && length(AlarmActions) > `0`].AlarmName' | tr '\t' '\n')" || return 1
+  for alarm_name in $ALARM_NAMES; do
+    grep -qx "$alarm_name" <<< "$alarms_on" || return 1
+  done
+}
+
+alert_email_is_confirmed() {
+  local account_id subscription_arns
+  account_id="$(ask_aws sts get-caller-identity --query Account)" || return 1
+  subscription_arns="$(ask_aws sns list-subscriptions-by-topic \
+    --topic-arn "arn:aws:sns:$AWS_REGION_NAME:$account_id:daibx-alerts" \
+    --query "Subscriptions[?Protocol=='email'].SubscriptionArn")" || return 1
+  [[ "$subscription_arns" == *arn:aws:sns:* ]]
+}
+
 check_aws() {
   local function_name
   check "AWS: the root user has no access key" aws_account_summary_is AccountAccessKeysPresent 0
@@ -190,6 +219,9 @@ check_aws() {
     check "AWS: $function_name-dev logs are kept 30 days" \
       log_group_is_kept_for "/aws/lambda/$function_name-dev" 30
   done
+  check "AWS: a backup was made in the last $OLDEST_BACKUP_HOURS hours" a_recent_backup_exists
+  check "AWS: every alarm is on" every_alarm_is_on
+  check "AWS: the alarms' email address is confirmed" alert_email_is_confirmed
 }
 
 ask_site() {
@@ -234,12 +266,22 @@ direct_calls_are_refused() {
   [[ "$status_code" == 403 ]]
 }
 
+security_txt_is_current() {
+  local security_text expiry_time expiry_seconds
+  security_text="$(ask_site --fail "$SITE_ORIGIN/.well-known/security.txt" | tr -d '\r')" || return 1
+  grep -q '^Contact: https://' <<< "$security_text" || return 1
+  expiry_time="$(sed -n 's/^Expires: //p' <<< "$security_text")"
+  expiry_seconds="$(date -j -u -f %Y-%m-%dT%H:%M:%SZ "$expiry_time" +%s)" || return 1
+  ((expiry_seconds - $(date +%s) > FEWEST_SECURITY_TXT_DAYS * 86400))
+}
+
 check_site() {
   check "Site: pages run only the scripts they were built with" scripts_are_locked
   check "Site: browsers remember to use HTTPS for a year or more" https_is_remembered
   check "Site: browsers don't guess content types" content_types_are_fixed
   check "Site: plain HTTP moves to HTTPS" http_moves_to_https
   check "Site: the API refuses calls that skip the website" direct_calls_are_refused
+  check "Site: security.txt is valid for $FEWEST_SECURITY_TXT_DAYS more days" security_txt_is_current
 }
 
 disk_is_encrypted() {

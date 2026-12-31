@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::core::cookie::read_cookie;
 use crate::core::error::AppError;
-use crate::core::middlewares::refusal_log::RequestAccount;
+use crate::core::middlewares::request_log::RequestAccount;
 use crate::core::state::AppState;
 use crate::features::sessions::actions::find_active_session::FindActiveSession;
 use crate::features::sessions::entities::session::ACCESS_COOKIE_NAME;

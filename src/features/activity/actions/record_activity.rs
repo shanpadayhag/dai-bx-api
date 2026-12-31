@@ -25,6 +25,16 @@ impl RecordActivity {
             .insert(executor, new_activity_entry)
             .await
     }
+
+    pub async fn execute_all(
+        &self,
+        executor: impl PgExecutor<'_>,
+        new_activity_entries: Vec<NewActivityEntry>,
+    ) -> Result<Vec<Uuid>, sqlx::Error> {
+        self.postgres_activity_source
+            .insert_all(executor, new_activity_entries)
+            .await
+    }
 }
 
 #[cfg(test)]
@@ -97,5 +107,37 @@ mod tests {
             .expect("rollback should succeed");
 
         assert_eq!(entry_count(&db_pool, seeded_subjects.user_id).await, 0);
+    }
+
+    #[sqlx::test]
+    async fn records_several_entries_in_their_order_and_nothing_for_none(db_pool: PgPool) {
+        let first_owner = seed_subjects(&db_pool, "owner@example.com").await;
+        let second_owner = seed_subjects(&db_pool, "other@example.com").await;
+        let record_activity = RecordActivity::new();
+
+        let recorded_ids = record_activity
+            .execute_all(
+                &db_pool,
+                vec![
+                    completed_entry(first_owner.user_id, first_owner.task_id),
+                    NewActivityEntry {
+                        subject: ActivitySubject::Card(first_owner.card_id),
+                        ..completed_entry(first_owner.user_id, first_owner.task_id)
+                    },
+                    completed_entry(second_owner.user_id, second_owner.task_id),
+                ],
+            )
+            .await
+            .expect("the entries should be recorded");
+        let no_ids = record_activity
+            .execute_all(&db_pool, Vec::new())
+            .await
+            .expect("nothing should be recorded");
+
+        assert_eq!(recorded_ids.len(), 3);
+        assert!(recorded_ids.is_sorted());
+        assert_eq!(no_ids, Vec::<Uuid>::new());
+        assert_eq!(entry_count(&db_pool, first_owner.user_id).await, 2);
+        assert_eq!(entry_count(&db_pool, second_owner.user_id).await, 1);
     }
 }

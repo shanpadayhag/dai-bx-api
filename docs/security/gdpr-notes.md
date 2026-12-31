@@ -1,6 +1,6 @@
 # GDPR notes
 
-What personal data DaiBX holds, why, where, for how long, and how it's deleted. This covers everything stored as of api v1.13.0: identity from Accounts, sessions, tasks, the board, the calendar, time tracking, schedules and notifications. What to do if data is lost or exposed is in `breach-procedure.md`.
+What personal data DaiBX holds, why, where, for how long, and how it's deleted. This covers everything stored as of api v1.14.0: identity from Accounts, sessions, tasks, the board, the calendar, time tracking, activity, schedules, notifications, the nightly backup and crash reports. People read the same facts on [dai-bx.vercel.app/privacy](https://dai-bx.vercel.app/privacy); `tests/compliance/privacy_record.rs` fails when the names in the tables below change, until the web app's page changes with them. What to do if data is lost or exposed is in `breach-procedure.md`.
 
 ## Accounts and DaiBX
 
@@ -30,20 +30,23 @@ Data minimisation: each item exists because a feature needs it, and nothing is c
 | Data | Purpose | Lawful basis |
 | --- | --- | --- |
 | Account id, name and email, copied from Accounts | identifying the person and showing who is signed in | contract |
-| Accent colour and theme | the person's own display settings | contract |
+| Display and planning settings: accent colour, theme, working and planning hours, time zone, check-ins and the category for tracked time | making DaiBX look and work the way the person chose | contract |
 | Tasks, task groups and categories: titles, notes, dates, order, and when a group was hidden | the task list the person keeps | contract |
 | The board: boards, lists and what each list does by itself when a card enters or leaves, cards with titles and notes, properties the person defines and their values, archived cards, and each card's move history, with what a move started, stopped or ticked so it can be undone | the board the person keeps | contract |
 | The calendar: events with titles, notes, times, repeats and their exceptions | the calendar the person keeps | contract |
 | Time tracking: when a task or card was started, paused and finished, kept as calendar events | showing where the person's time went | contract |
+| Activity: what the person started, finished, moved and planned, with its title and when | showing the day on Today and Activity | contract |
 | Card schedules, card triggers and group schedules, with a log of each run | creating and moving cards on the person's schedule | contract |
 | Notification devices: the browser's push address and encryption keys, a device name, its time zone, when it was added and last reached, and the session that added it | sending notifications to that device, and the device list in Settings | contract: the person turns them on per device |
 | Notification switches and notification deliveries: which item went to which device, and when it was due | sending only the kinds the person chose, each once | contract |
 | Sessions: IP address, browser user agent, created and last-seen times, the Accounts session id and the ID token | keeping the person signed in, and ending the session when Accounts says so | contract; legitimate interest in account security |
 | Sign-in requests: a hash of the state, the nonce, the PKCE verifier encrypted with AES-256-GCM, and the page to return to | finishing a sign-in that started in the same browser | contract |
 | Back-channel message ids from Accounts | acting on each sign-out or erase message once | legitimate interest in security |
-| Throttle counters, keyed by account | capping writes and test notifications | legitimate interest in security |
+| Throttle counters, keyed by account | capping writes, test notifications and crash reports | legitimate interest in security |
 | Security log: event type, time, IP address, user agent, a few non-personal details | detecting and investigating attacks on sessions | legitimate interest in security |
 | Nightly backup: DaiBX's data and Accounts' in one encrypted file, without the rows of sessions, session tokens, sign-in requests, back-channel message ids, throttle counters, notification devices and notification deliveries | bringing people's data back if the database is lost | legitimate interest in keeping people's data safe |
+| Technical logs: for each request its method, route pattern, status, duration and a request id, with the `security_ref` only on a refused one | finding and fixing faults | legitimate interest in keeping DaiBX working |
+| Crash reports: when a page breaks, the kind of error, the page's name, the version and the positions in DaiBX's own scripts | finding and fixing faults | legitimate interest in keeping DaiBX working |
 
 Tasks, notes, calendar events and time entries are free text, and people write health, money and family details into them. DaiBX treats that content as possibly sensitive personal information: it is never logged, never sent to any service except the database and the encrypted backup, and only its owner's signed-in sessions can read it. The app connects to the database as `daibx_app`, a role limited to the app's own tables.
 
@@ -67,7 +70,7 @@ The security log never holds passwords, tokens, codes, secrets or email addresse
 
 | Data | Kept until |
 | --- | --- |
-| Account id, name, email and display settings | the person deletes the account in Accounts |
+| Account id, name, email, settings and activity | the person deletes the account in Accounts |
 | Sessions | ended (sign-out, sign-out from Accounts, 7 days idle, or 30 days after sign-in), then deleted by the daily purge |
 | Tasks, board, calendar, time tracking, schedules and their run logs | the person deletes them, or deletes the account |
 | Session tokens, sign-in requests, throttle counters | they expire (between 10 minutes and 30 days), then deleted by the daily purge |
@@ -76,7 +79,7 @@ The security log never holds passwords, tokens, codes, secrets or email addresse
 | Notification deliveries | 2 days, then deleted by the scheduler |
 | Security log | 12 months, then deleted by the daily purge |
 | Nightly backup | 14 days, then deleted by the bucket's own rule within a day, so a deleted person is gone from every backup within 15 days |
-| Lambda and scheduler logs in CloudWatch | 90 days in production, 30 in development |
+| Lambda and scheduler logs in CloudWatch, crash reports included | 90 days in production, 30 in development |
 
 The purge is `purge_expired_auth_data()`, which runs daily at 03:17 UTC through Supabase's `pg_cron` in each environment (`ops/schedule-purge.sql`).
 
@@ -90,6 +93,20 @@ If DaiBX can't be reached, Accounts keeps retrying the message; one that still f
 
 **Backups.** A deleted person stays in the encrypted backups made before the deletion until the last of them is deleted, within 15 days. After a restore, everyone Accounts deleted since that backup is deleted again before the app opens (`ops/restore-backup.md`), so a backup never brings a deleted person back.
 
+## Crash reports
+
+When a signed-in page breaks, the browser sends `POST /client-errors`. The API accepts only an error kind from a fixed list, one of the app's page names, a version number and up to 10 positions in DaiBX's own script files. It refuses anything else, so the error's message, which could quote what someone wrote, never leaves the browser. The log line carries no account and no `security_ref`.
+
+## A copy of someone's data
+
+Anyone can ask by email for a copy of what DaiBX keeps about them, and gets it within 30 days.
+
+1. Check that the request came from the address on the account. If it didn't, answer to that address and ask.
+2. As the database owner, run `psql "$DATABASE_URL" --no-psqlrc -At -v account_email='<address>' -f ops/export-person.sql > <file>.json`. It only reads. Accounts has the same script for its own data.
+3. Send the file only to the address on the account, then delete it from the computer and from the sent mail.
+
+The file leaves out session token hashes, the ID token from Accounts and the addresses and keys of notification devices: they are keys, not facts about the person. `tests/schema/export_person.rs` fails when a table is left out.
+
 ## Not yet offered
 
-- **The final terms and privacy policy:** written in milestone 12. Accounts records which draft version each person was shown.
+- **An export button.** People ask by email (see above).

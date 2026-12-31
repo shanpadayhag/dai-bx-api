@@ -41,7 +41,7 @@ impl<'a> SendTestNotification<'a> {
             .find_owned(self.db_pool, user_id, device_id)
             .await?
             .ok_or(NotificationError::NotFound)?;
-        self.allow_test_push.execute(push_device.id).await?;
+        self.allow_test_push.execute(user_id).await?;
         let push_outcome = self
             .web_push_source
             .send(

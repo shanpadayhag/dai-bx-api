@@ -6,6 +6,7 @@ pub mod backchannel;
 pub mod board_lists;
 pub mod board_properties;
 pub mod boards;
+pub mod browser_errors;
 pub mod calendar_events;
 pub mod card_schedules;
 pub mod cards;

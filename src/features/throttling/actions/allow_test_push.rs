@@ -20,12 +20,12 @@ impl<'a> AllowTestPush<'a> {
         }
     }
 
-    pub async fn execute(&self, device_id: Uuid) -> Result<(), ThrottleError> {
+    pub async fn execute(&self, user_id: Uuid) -> Result<(), ThrottleError> {
         let test_push_count = self
             .postgres_throttle_source
             .record_windowed_failure(
                 self.db_pool,
-                &test_push_key(device_id),
+                &test_push_key(user_id),
                 TEST_PUSH_LIMIT,
                 TEST_PUSH_WINDOW_SECONDS,
             )
@@ -46,17 +46,17 @@ mod tests {
     use super::*;
 
     #[sqlx::test]
-    async fn allows_five_test_sends_per_device_and_refuses_the_sixth(db_pool: PgPool) {
-        let device_id = Uuid::now_v7();
+    async fn allows_five_test_sends_per_person_and_refuses_the_sixth(db_pool: PgPool) {
+        let user_id = Uuid::now_v7();
         let allow_test_push = AllowTestPush::new(&db_pool);
         let mut outcomes = Vec::with_capacity(6);
         for _ in 0..6 {
-            outcomes.push(allow_test_push.execute(device_id).await.is_ok());
+            outcomes.push(allow_test_push.execute(user_id).await.is_ok());
         }
 
-        let other_device_outcome = allow_test_push.execute(Uuid::now_v7()).await;
+        let other_person_outcome = allow_test_push.execute(Uuid::now_v7()).await;
 
         assert_eq!(outcomes, vec![true, true, true, true, true, false]);
-        assert!(other_device_outcome.is_ok());
+        assert!(other_person_outcome.is_ok());
     }
 }
