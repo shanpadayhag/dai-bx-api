@@ -36,7 +36,7 @@ fn every_alarm_has_a_runbook_section_and_is_checked() {
         .split_whitespace()
         .collect();
 
-    assert_eq!(alarm_names.len(), 8);
+    assert_eq!(alarm_names.len(), 9);
     assert_eq!(sorted(runbook_sections), alarm_names);
     assert_eq!(sorted(checked_names), alarm_names);
 }

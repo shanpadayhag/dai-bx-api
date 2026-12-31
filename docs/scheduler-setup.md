@@ -186,3 +186,11 @@ aws lambda wait function-updated-v2 --function-name daibx-scheduler-<env>
 ```
 
 Notifications run last in each call: at most 500 sends, 8 at a time, each with a 5-second timeout.
+
+## 10. Tell it which pages to watch
+
+Every 5 minutes the scheduler opens the pages in `WATCHED_PAGES`, looks twice before it calls one down, and logs `page down`, which rings `daibx-page-down`. Only production has the setting; without it, nothing is watched. Each page is an address, a space and the text it must contain, with `;` between pages:
+
+```
+https://dai-bx.vercel.app/ DaiBX; https://dai-bx.vercel.app/backend/health "status":"ok"; https://sp-account.vercel.app/sign-in Sign in
+```

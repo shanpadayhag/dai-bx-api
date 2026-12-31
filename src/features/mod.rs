@@ -23,4 +23,5 @@ pub mod tasks;
 pub mod throttling;
 pub mod today;
 pub mod tracking;
+pub mod uptime;
 pub mod users;

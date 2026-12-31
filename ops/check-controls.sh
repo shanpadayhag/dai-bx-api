@@ -13,7 +13,7 @@ readonly LONGEST_UNLOCKED_SECONDS=300
 readonly SHORTEST_HSTS_SECONDS=31536000
 readonly OLDEST_BACKUP_HOURS=48
 readonly FEWEST_SECURITY_TXT_DAYS=30
-readonly ALARM_NAMES="daibx-faults daibx-browser-errors daibx-api-crashes daibx-api-refused daibx-scheduler-failed daibx-scheduler-silent daibx-accounts-crashes daibx-backup-missing"
+readonly ALARM_NAMES="daibx-faults daibx-page-down daibx-browser-errors daibx-api-crashes daibx-api-refused daibx-scheduler-failed daibx-scheduler-silent daibx-accounts-crashes daibx-backup-missing"
 
 passed_count=0
 failed_count=0
