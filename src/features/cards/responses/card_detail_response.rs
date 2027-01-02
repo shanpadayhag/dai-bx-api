@@ -15,6 +15,7 @@ pub struct LinkedTaskResponse {
     pub is_done: bool,
     pub group_id: String,
     pub group_name: String,
+    pub depth: i32,
 }
 
 #[derive(Debug, Serialize)]
@@ -37,6 +38,7 @@ impl From<LinkedTask> for LinkedTaskResponse {
             is_done: linked_task.is_done,
             group_id: linked_task.group_id.to_string(),
             group_name: linked_task.group_name,
+            depth: linked_task.depth,
         }
     }
 }

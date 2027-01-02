@@ -9,7 +9,6 @@ use crate::features::cards::entities::card_move::CardMoveReason;
 pub struct CardLockScope {
     pub board_id: Uuid,
     pub has_automations: bool,
-    pub linked_group_ids: Vec<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +30,7 @@ pub struct CardCrossing<'a> {
 pub struct CrossedLists {
     pub user_id: Uuid,
     pub card_title: String,
+    pub task_id: Option<Uuid>,
     pub stops_clock_on_leave: bool,
     pub on_enter: Option<ListEntryAutomation>,
 }

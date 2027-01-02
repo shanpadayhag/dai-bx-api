@@ -1,0 +1,191 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT tasks.id,\n                      tasks.parent_id,\n                      tasks.position,\n                      tasks.name,\n                      (tasks.completed_at >= coalesce(to_timestamp($2::bigint / 1000.0), '-infinity')) IS TRUE AS \"is_done!\",\n                      tasks.estimate_minutes,\n                      tasks.priority,\n                      to_char(tasks.due_date, 'YYYY-MM-DD') AS due_date_text,\n                      to_char(tasks.due_time, 'HH24:MI') AS due_time_text,\n                      to_char(tasks.plan_window_start, 'HH24:MI') AS plan_window_start_text,\n                      to_char(tasks.plan_window_end, 'HH24:MI') AS plan_window_end_text,\n                      cards.id AS \"card_id?\",\n                      cards.board_id AS \"card_board_id?\",\n                      boards.name AS \"card_board_name?\",\n                      cards.list_id AS \"card_list_id?\",\n                      board_lists.name AS \"card_list_name?\",\n                      (SELECT count(*)\n                       FROM calendar_events\n                       WHERE calendar_events.task_id = tasks.id\n                          OR calendar_events.card_id = cards.id) AS \"tracked_event_count!\"\n               FROM tasks\n               LEFT JOIN cards ON cards.task_id = tasks.id\n               LEFT JOIN boards ON boards.id = cards.board_id\n               LEFT JOIN board_lists ON board_lists.id = cards.list_id\n               WHERE tasks.group_id = $1\n               ORDER BY tasks.parent_id NULLS FIRST, tasks.position, tasks.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "tasks",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "parent_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "tasks",
+            "name": "parent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "tasks",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tasks",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "is_done!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "estimate_minutes",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "tasks",
+            "name": "estimate_minutes"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "priority",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tasks",
+            "name": "priority"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "due_date_text",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "due_time_text",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "plan_window_start_text",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "plan_window_end_text",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "card_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "card_board_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "board_id"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "card_board_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "boards",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "card_list_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "list_id"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "card_list_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "board_lists",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "tracked_event_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      null,
+      true,
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      false,
+      false,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "4d32da44a6b2547a3268ac795bcc4d414d4c651468051a7695c8ffa2f3502a98"
+}

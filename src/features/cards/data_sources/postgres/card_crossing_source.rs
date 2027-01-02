@@ -22,10 +22,7 @@ impl PostgresCardCrossingSource {
                           WHERE board_lists.board_id = cards.board_id
                             AND (board_lists.on_enter IS NOT NULL
                                  OR board_lists.stops_clock_on_leave)
-                      ) AS "has_automations!",
-                      ARRAY(
-                          SELECT DISTINCT tasks.group_id FROM tasks WHERE tasks.card_id = cards.id
-                      ) AS "linked_group_ids!"
+                      ) AS "has_automations!"
                FROM cards
                WHERE cards.id = $1 AND cards.user_id = $2"#,
             card_id,
@@ -41,11 +38,12 @@ impl PostgresCardCrossingSource {
         card_crossing: CardCrossing<'_>,
     ) -> Result<Option<CrossedLists>, sqlx::Error> {
         let crossed_row = sqlx::query!(
-            r#"SELECT cards.user_id,
-                      cards.title,
+            r#"SELECT cards.user_id AS "user_id!",
+                      cards.title AS "title!",
+                      cards.task_id,
                       coalesce(left_lists.stops_clock_on_leave, false) AS "stops_clock_on_leave!",
                       entered_lists.on_enter AS "on_enter?"
-               FROM cards
+               FROM card_items AS cards
                LEFT JOIN board_lists AS left_lists ON left_lists.id = $2
                LEFT JOIN board_lists AS entered_lists ON entered_lists.id = $3
                WHERE cards.id = $1"#,
@@ -58,6 +56,7 @@ impl PostgresCardCrossingSource {
         Ok(crossed_row.map(|crossed_row| CrossedLists {
             user_id: crossed_row.user_id,
             card_title: crossed_row.title,
+            task_id: crossed_row.task_id,
             stops_clock_on_leave: crossed_row.stops_clock_on_leave,
             on_enter: crossed_row
                 .on_enter

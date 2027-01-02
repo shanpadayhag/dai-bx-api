@@ -63,14 +63,22 @@ pub struct TaskCardResponse {
     pub id: String,
     pub title: String,
     pub board_id: String,
+    pub board_name: String,
+    pub list_id: Option<String>,
+    pub list_name: Option<String>,
+    pub is_archived: bool,
 }
 
 impl From<TaskCard> for TaskCardResponse {
     fn from(task_card: TaskCard) -> Self {
         Self {
             id: task_card.id.to_string(),
+            is_archived: task_card.is_archived(),
             title: task_card.title,
             board_id: task_card.board_id.to_string(),
+            board_name: task_card.board_name,
+            list_id: task_card.list_id.map(|list_id| list_id.to_string()),
+            list_name: task_card.list_name,
         }
     }
 }

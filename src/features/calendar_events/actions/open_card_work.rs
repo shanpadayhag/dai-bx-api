@@ -24,7 +24,8 @@ impl OpenCardWork {
         connection: &mut PgConnection,
         user_id: Uuid,
         card_id: Uuid,
-        card_title: String,
+        tracked_subject: TrackedSubject,
+        title: String,
     ) -> Result<Option<Uuid>, CalendarEventError> {
         if self
             .postgres_calendar_event_source
@@ -36,8 +37,8 @@ impl OpenCardWork {
         let new_running_event = NewRunningEvent {
             id: Uuid::now_v7(),
             user_id,
-            title: card_title,
-            subject: TrackedSubject::Card(card_id),
+            title,
+            subject: tracked_subject,
         };
         let running_open = self
             .postgres_calendar_event_source

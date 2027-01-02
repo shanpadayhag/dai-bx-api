@@ -169,17 +169,17 @@ impl PostgresDueItemSource {
             ScheduleRunRow,
             r#"SELECT schedule_runs.user_id,
                       schedule_runs.id,
-                      cards.id AS card_id,
+                      card_items.id AS "card_id!",
                       boards.id AS board_id,
-                      cards.title AS card_title,
+                      card_items.title AS "card_title!",
                       boards.name AS board_name,
                       CASE WHEN schedule_runs.moved THEN board_lists.name END AS moved_to_list_name,
                       (extract(epoch FROM schedule_runs.ran_at) * 1000)::bigint AS "ran_at_millis!"
                FROM schedule_runs
                JOIN card_schedules ON card_schedules.id = schedule_runs.schedule_id
                                   AND card_schedules.user_id = schedule_runs.user_id
-               JOIN cards ON cards.id = card_schedules.card_id
-               JOIN boards ON boards.id = cards.board_id
+               JOIN card_items ON card_items.id = card_schedules.card_id
+               JOIN boards ON boards.id = card_items.board_id
                LEFT JOIN board_lists ON board_lists.id = card_schedules.target_list_id
                WHERE schedule_runs.user_id = ANY($1)
                  AND schedule_runs.how IN ('on_time', 'late')

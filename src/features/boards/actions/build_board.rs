@@ -87,11 +87,15 @@ impl BuildBoard {
             property.options = options_by_property.remove(&property.id).unwrap_or_default();
         }
 
+        let recheck_at = uncheck_cutoffs
+            .next_uncheck_among(cards.iter().filter_map(|board_card| board_card.group_id));
+
         Ok(Board {
             board: board_summary,
             lists,
             cards,
             properties,
+            recheck_at,
         })
     }
 }
@@ -106,6 +110,7 @@ mod tests {
     use crate::features::boards::data_sources::postgres::board_source::tests::{
         seed_board, seed_user_id,
     };
+    use crate::features::boards::entities::board::CardKind;
     use crate::features::boards::entities::board::{
         BoardCard, BoardList, BoardProperty, BoardPropertyKind, CardValue, CardValueContent,
         PropertyOption,
@@ -210,7 +215,12 @@ mod tests {
         seeded_board
     }
 
-    async fn link_tasks_to_card(db_pool: &PgPool, user_id: Uuid, card_id: Uuid, done_count: usize) {
+    async fn link_tasks_to_card(
+        db_pool: &PgPool,
+        user_id: Uuid,
+        card_id: Uuid,
+        done_count: usize,
+    ) -> Uuid {
         let task_group = CreateTaskGroup::new()
             .execute(db_pool, user_id, "Today")
             .await
@@ -228,13 +238,17 @@ mod tests {
                 .await
                 .expect("the task should be added");
         }
-        let task_ids: Vec<Uuid> =
-            sqlx::query_scalar("UPDATE tasks SET card_id = $1 WHERE group_id = $2 RETURNING id")
-                .bind(card_id)
-                .bind(task_group.id)
-                .fetch_all(db_pool)
-                .await
-                .expect("tasks should link");
+        let task_ids = sqlx::query_scalar::<_, Uuid>(
+            "WITH group_card AS (
+                 UPDATE cards SET group_id = $2, title = NULL WHERE id = $1 RETURNING group_id
+             )
+             SELECT tasks.id FROM tasks JOIN group_card ON group_card.group_id = tasks.group_id",
+        )
+        .bind(card_id)
+        .bind(task_group.id)
+        .fetch_all(db_pool)
+        .await
+        .expect("the card should become the group");
         for task_id in task_ids.into_iter().take(done_count) {
             CompleteTask::new(db_pool)
                 .execute(
@@ -246,13 +260,15 @@ mod tests {
                 .await
                 .expect("the task should be completed");
         }
+        task_group.id
     }
 
     #[sqlx::test]
     async fn builds_a_board_from_every_table_without_notes(db_pool: PgPool) {
         let owner_id = seed_user_id(&db_pool, "owner@example.com").await;
         let seeded_board = seed_board_contents(&db_pool, owner_id).await;
-        link_tasks_to_card(&db_pool, owner_id, seeded_board.second_card_id, 1).await;
+        let linked_group_id =
+            link_tasks_to_card(&db_pool, owner_id, seeded_board.second_card_id, 1).await;
         let mut board_connection = db_pool.acquire().await.expect("a connection");
 
         let board = BuildBoard::new()
@@ -293,6 +309,11 @@ mod tests {
             vec![
                 BoardCard {
                     id: seeded_board.first_card_id,
+                    kind: CardKind::Card,
+                    task_id: None,
+                    group_id: None,
+                    group_name: None,
+                    is_done: false,
                     list_id: Some(seeded_board.backlog_list_id),
                     position: Some(0),
                     title: String::from("First"),
@@ -305,9 +326,14 @@ mod tests {
                 },
                 BoardCard {
                     id: seeded_board.second_card_id,
+                    kind: CardKind::Group,
+                    task_id: None,
+                    group_id: Some(linked_group_id),
+                    group_name: Some(String::from("Today")),
+                    is_done: false,
                     list_id: Some(seeded_board.backlog_list_id),
                     position: Some(1),
-                    title: String::from("Second"),
+                    title: String::from("Today"),
                     due_date: Some(String::from("2026-11-12")),
                     due_time: Some(String::from("09:30")),
                     values: vec![
@@ -396,6 +422,7 @@ mod tests {
                 lists: Vec::new(),
                 cards: Vec::new(),
                 properties: Vec::new(),
+                recheck_at: None,
             }
         );
     }

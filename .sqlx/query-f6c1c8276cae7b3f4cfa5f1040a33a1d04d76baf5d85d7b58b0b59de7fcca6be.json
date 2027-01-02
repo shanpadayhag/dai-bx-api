@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE cards\n             SET title = CASE WHEN title IS NOT NULL THEN coalesce($3, title) END,\n                 notes = coalesce($4, notes),\n                 due_date = CASE WHEN task_id IS NULL THEN $5::text::date END,\n                 due_time = CASE WHEN task_id IS NULL THEN $6::text::time END,\n                 updated_at = now()\n             WHERE id = $2 AND board_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f6c1c8276cae7b3f4cfa5f1040a33a1d04d76baf5d85d7b58b0b59de7fcca6be"
+}

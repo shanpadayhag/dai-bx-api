@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                   SELECT 1\n                   FROM card_tasks\n                   JOIN tasks ON tasks.id = card_tasks.task_id\n                   LEFT JOIN unnest($2::uuid[], $3::bigint[])\n                        AS uncheck_cutoffs(group_id, cutoff_millis)\n                        ON uncheck_cutoffs.group_id = tasks.group_id\n                   WHERE card_tasks.card_id = $1\n                     AND (tasks.completed_at\n                          >= coalesce(to_timestamp(uncheck_cutoffs.cutoff_millis / 1000.0),\n                                      '-infinity')) IS NOT TRUE\n               ) AS \"has_open_linked_tasks!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "has_open_linked_tasks!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7039d71a09ffc33e7ec8fc6e1202a742a4af792f0feaab860b00cf220586e131"
+}

@@ -1,11 +1,12 @@
 use axum::Router;
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 
 use crate::core::state::AppState;
 use crate::features::cards::handlers::{
-    delete_card, delete_card_value, get_archived_cards, get_card, get_card_history, patch_card,
-    post_card_archive, post_card_move, post_card_move_undo, post_card_restore, post_list_cards,
-    put_card_triggers, put_card_value,
+    delete_card, delete_card_group, delete_card_place, delete_card_value, get_archived_cards,
+    get_card, get_card_history, patch_card, post_card_archive, post_card_move, post_card_move_undo,
+    post_card_restore, post_card_steps, post_list_cards, put_card_group, put_card_triggers,
+    put_card_value, put_task_card, put_task_group_card,
 };
 
 pub fn router() -> Router<AppState> {
@@ -23,6 +24,23 @@ pub fn router() -> Router<AppState> {
             get(get_card::get_card)
                 .patch(patch_card::patch_card)
                 .delete(delete_card::delete_card),
+        )
+        .route("/tasks/{task_id}/card", put(put_task_card::put_task_card))
+        .route(
+            "/task-groups/{task_group_id}/card",
+            put(put_task_group_card::put_task_group_card),
+        )
+        .route(
+            "/cards/{card_id}/place",
+            delete(delete_card_place::delete_card_place),
+        )
+        .route(
+            "/cards/{card_id}/group",
+            put(put_card_group::put_card_group).delete(delete_card_group::delete_card_group),
+        )
+        .route(
+            "/cards/{card_id}/steps",
+            post(post_card_steps::post_card_steps),
         )
         .route(
             "/cards/{card_id}/move",

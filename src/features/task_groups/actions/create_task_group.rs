@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use crate::features::task_groups::data_sources::postgres::task_group_source::PostgresTaskGroupSource;
 use crate::features::task_groups::entities::group_rules::GroupRules;
-use crate::features::task_groups::entities::task_group::{NewTaskGroup, TaskGroup};
+use crate::features::task_groups::entities::task_group::{NewTaskGroup, TaskGroupDetails};
 use crate::features::task_groups::error::TaskGroupError;
 
 #[derive(Default)]
@@ -23,7 +23,7 @@ impl CreateTaskGroup {
         executor: impl PgExecutor<'_>,
         user_id: Uuid,
         task_group_name: &str,
-    ) -> Result<TaskGroup, TaskGroupError> {
+    ) -> Result<TaskGroupDetails, TaskGroupError> {
         let new_task_group = NewTaskGroup {
             id: Uuid::now_v7(),
             user_id,

@@ -103,8 +103,8 @@ impl PostgresPlanningSource {
                       to_char(tasks.due_time, 'HH24:MI') AS due_time_text,
                       to_char(tasks.plan_window_start, 'HH24:MI') AS plan_window_start_text,
                       to_char(tasks.plan_window_end, 'HH24:MI') AS plan_window_end_text,
-                      cards.due_date::text AS "card_due_date_text?",
-                      to_char(cards.due_time, 'HH24:MI') AS "card_due_time_text?",
+                      group_cards.due_date::text AS "card_due_date_text?",
+                      to_char(group_cards.due_time, 'HH24:MI') AS "card_due_time_text?",
                       EXISTS (
                           SELECT 1 FROM calendar_events
                           WHERE calendar_events.kind = 'planned'
@@ -120,8 +120,9 @@ impl PostgresPlanningSource {
                       ) AS "is_running!"
                FROM tasks
                JOIN task_groups ON task_groups.id = tasks.group_id
-               LEFT JOIN cards ON cards.id = tasks.card_id
+               LEFT JOIN cards AS group_cards ON group_cards.group_id = tasks.group_id
                WHERE tasks.user_id = $1
+                 AND group_cards.archived_at IS NULL
                  AND ($2::uuid[] IS NULL OR tasks.group_id = ANY($2))
                ORDER BY task_groups.created_at, tasks.group_id, tasks.position, tasks.id"#,
             user_id,

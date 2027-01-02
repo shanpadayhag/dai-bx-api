@@ -41,6 +41,7 @@ async fn creates_an_empty_board_with_a_trimmed_name(db_pool: PgPool) {
             "lists": [],
             "cards": [],
             "properties": [],
+            "recheckAt": null,
         })
     );
 }

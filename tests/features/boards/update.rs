@@ -26,6 +26,7 @@ async fn renames_a_board_and_returns_it_whole(db_pool: PgPool) {
             "lists": [],
             "cards": [],
             "properties": [],
+            "recheckAt": null,
         })
     );
 }

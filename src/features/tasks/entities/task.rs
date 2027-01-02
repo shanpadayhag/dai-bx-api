@@ -15,6 +15,15 @@ pub struct TaskCard {
     pub id: Uuid,
     pub title: String,
     pub board_id: Uuid,
+    pub board_name: String,
+    pub list_id: Option<Uuid>,
+    pub list_name: Option<String>,
+}
+
+impl TaskCard {
+    pub fn is_archived(&self) -> bool {
+        self.list_id.is_none()
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -73,14 +82,13 @@ pub struct Task {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrackableTask {
     pub name: String,
-    pub card_id: Option<Uuid>,
+    pub card_ids: Vec<Uuid>,
     pub is_top_level: bool,
     pub is_done: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompletedLinkedTask {
-    pub task_id: Uuid,
     pub card_id: Uuid,
     pub name: String,
 }
@@ -106,7 +114,6 @@ pub struct NewTask {
     pub parent_id: Option<Uuid>,
     pub position: i32,
     pub name: String,
-    pub card_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

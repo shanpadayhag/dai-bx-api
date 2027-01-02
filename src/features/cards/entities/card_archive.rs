@@ -1,6 +1,7 @@
 use uuid::Uuid;
 
 use crate::core::utc_instant::UtcInstant;
+use crate::features::boards::entities::board::CardKind;
 use crate::features::cards::entities::card_move::CardMoveReason;
 
 pub const ARCHIVED_CARD_PAGE_LIMIT: i64 = 50;
@@ -45,6 +46,7 @@ pub struct CardArchive {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArchivedCard {
     pub id: Uuid,
+    pub kind: CardKind,
     pub title: String,
     pub from_list_name: Option<String>,
     pub archive: CardArchive,

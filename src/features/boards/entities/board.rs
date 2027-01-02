@@ -30,9 +30,33 @@ pub struct BoardList {
     pub stops_clock_on_leave: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type, serde::Serialize)]
+#[sqlx(type_name = "text", rename_all = "lowercase")]
+#[serde(rename_all = "lowercase")]
+pub enum CardKind {
+    Card,
+    Task,
+    Group,
+}
+
+impl CardKind {
+    pub fn is_done(self, is_task_done: bool, step_count: i64, done_step_count: i64) -> bool {
+        match self {
+            Self::Card => false,
+            Self::Task => is_task_done,
+            Self::Group => step_count > 0 && done_step_count == step_count,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BoardCard {
     pub id: Uuid,
+    pub kind: CardKind,
+    pub task_id: Option<Uuid>,
+    pub group_id: Option<Uuid>,
+    pub group_name: Option<String>,
+    pub is_done: bool,
     pub list_id: Option<Uuid>,
     pub position: Option<i32>,
     pub title: String,
@@ -118,6 +142,7 @@ pub struct Board {
     pub lists: Vec<BoardList>,
     pub cards: Vec<BoardCard>,
     pub properties: Vec<BoardProperty>,
+    pub recheck_at: Option<UtcInstant>,
 }
 
 pub fn validate_board_name(raw_name: &str) -> Result<String, BoardError> {

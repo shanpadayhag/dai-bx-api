@@ -37,6 +37,7 @@ impl CreateBoard {
             lists: Vec::new(),
             cards: Vec::new(),
             properties: Vec::new(),
+            recheck_at: None,
         })
     }
 }

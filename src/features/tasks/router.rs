@@ -4,7 +4,7 @@ use axum::routing::{get, patch, post};
 use crate::core::state::AppState;
 use crate::features::tasks::handlers::{
     delete_task, get_group_tasks, patch_task, post_group_tasks, post_task_complete,
-    post_task_group_import, post_task_move, post_task_reopen,
+    post_task_group_import, post_task_group_import_preview, post_task_move, post_task_reopen,
 };
 
 pub fn router() -> Router<AppState> {
@@ -12,6 +12,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/task-groups/import",
             post(post_task_group_import::post_task_group_import),
+        )
+        .route(
+            "/task-groups/import/preview",
+            post(post_task_group_import_preview::post_task_group_import_preview),
         )
         .route(
             "/task-groups/{task_group_id}/tasks",

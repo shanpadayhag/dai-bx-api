@@ -6,7 +6,7 @@ use crate::core::utc_instant::UtcInstant;
 use crate::features::task_groups::entities::group_timetable::{
     GroupTimetable, ShowRule, UncheckRule,
 };
-use crate::features::task_groups::entities::task_group::ScheduledTaskGroup;
+use crate::features::task_groups::entities::task_group::{GroupCard, ScheduledTaskGroup};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -35,6 +35,42 @@ pub struct TimetableResponse {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct GroupCardDueResponse {
+    pub date: String,
+    pub time: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupCardResponse {
+    pub id: String,
+    pub board_id: String,
+    pub board_name: String,
+    pub list_id: Option<String>,
+    pub list_name: Option<String>,
+    pub is_archived: bool,
+    pub due: Option<GroupCardDueResponse>,
+}
+
+impl From<GroupCard> for GroupCardResponse {
+    fn from(group_card: GroupCard) -> Self {
+        Self {
+            id: group_card.id.to_string(),
+            board_id: group_card.board_id.to_string(),
+            board_name: group_card.board_name,
+            is_archived: group_card.list_id.is_none(),
+            list_id: group_card.list_id.map(|list_id| list_id.to_string()),
+            list_name: group_card.list_name,
+            due: group_card.due_date.map(|due_date| GroupCardDueResponse {
+                date: due_date,
+                time: group_card.due_time,
+            }),
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TaskGroupResponse {
     pub id: String,
     pub name: String,
@@ -44,6 +80,7 @@ pub struct TaskGroupResponse {
     pub shows: Option<ShowsResponse>,
     pub unchecks: Option<UnchecksResponse>,
     pub timetable: TimetableResponse,
+    pub card: Option<GroupCardResponse>,
 }
 
 fn wall_clock_text(time: Time) -> String {
@@ -105,6 +142,7 @@ impl From<ScheduledTaskGroup> for TaskGroupResponse {
             shows: rules.show_rule.map(ShowsResponse::from),
             unchecks: rules.uncheck_rule.map(UnchecksResponse::from),
             timetable: timetable.into(),
+            card: task_group.card.map(GroupCardResponse::from),
         }
     }
 }

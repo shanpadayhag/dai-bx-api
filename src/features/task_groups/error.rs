@@ -1,5 +1,6 @@
 use crate::core::error::AppError;
 use crate::features::calendar_events::error::CalendarEventError;
+use crate::features::cards::error::CardError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum TaskGroupError {
@@ -34,6 +35,18 @@ impl From<CalendarEventError> for TaskGroupError {
             CalendarEventError::Database(database_error) => {
                 TaskGroupError::Database(database_error)
             }
+        }
+    }
+}
+
+impl From<CardError> for TaskGroupError {
+    fn from(card_error: CardError) -> Self {
+        match card_error {
+            CardError::Invalid(invalid_message) | CardError::Conflict(invalid_message) => {
+                TaskGroupError::Invalid(invalid_message)
+            }
+            CardError::NotFound => TaskGroupError::NotFound,
+            CardError::Database(database_error) => TaskGroupError::Database(database_error),
         }
     }
 }

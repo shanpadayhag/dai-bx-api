@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                   SELECT FROM tasks WHERE group_id = $1\n               ) AS \"group_has_tasks!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "group_has_tasks!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f1cc7a8045214ae607df1981c3243b2f58ae16e1c2712def45821d40c4b497ab"
+}

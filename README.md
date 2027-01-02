@@ -188,6 +188,7 @@ Found a vulnerability? [`SECURITY.md`](SECURITY.md) says how to report it privat
 - Card schedules and idle-card archiving run in a second Lambda, `daibx-scheduler`, which EventBridge Scheduler calls every minute; each call runs the due schedules, archives the cards left idle past their column's length, then sends the notifications that came due in the last five minutes (check-ins, schedule runs and planned blocks starting) to every device that turned them on. The deploys upload it next to the API. [`docs/scheduler-setup.md`](docs/scheduler-setup.md) has the one-time setup per environment. Locally, run it with `cargo lambda watch --bin daibx-scheduler --env-file .env` and call it with `cargo lambda invoke daibx-scheduler --data-ascii '{}'`.
 - Expired sessions, tokens, sign-in requests and old security events are deleted daily by `purge_expired_auth_data()`. Schedule it once per Supabase project by running `ops/schedule-purge.sql` as the database owner (in the SQL editor, or with `psql`). Re-running it replaces the schedule. `ops/check-purge.sql` shows the job and its last runs.
 - To end someone's sessions as the operator, run `psql "$DATABASE_URL" -v account_email='person@example.com' -f ops/end-account-sessions.sql`. `ops/end-all-sessions.sql` ends everyone's.
+- `ops/count-task-cards.sql` counts how tasks and cards are linked and only reads. `ops/move-task-cards.sql` turns those links into task cards, and `ops/undo-task-cards.sql` puts them back. Both run as the database owner with `psql`, print what they changed, and change nothing when a count differs.
 
 - `ops/check-controls.sh` reads the settings kept outside the code (GitHub, AWS, the live site and the owner's Mac) and prints pass or fail for each. It changes nothing.
 
@@ -212,7 +213,7 @@ cargo sqlx prepare -- --all-targets
 
 - [x] Authentication: invites, sign-up, email verification, authenticator-app MFA, sessions, account settings and deletion
 - [x] Tasks: groups, nested tasks, moves and group import, plus the categories the calendar uses
-- [x] Board, with user-defined card properties, Markdown notes and task-to-card links
+- [x] Board, with user-defined card properties, Markdown notes and cards that are a task, a whole group or on their own
 - [x] Calendar and time tracking: planned and tracked events, start and finish, check-ins and working hours
 - [x] Card schedules, repeating planned events and calendar time zones
 - [x] Card triggers, move history, idle cards and the card archive

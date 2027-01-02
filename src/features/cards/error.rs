@@ -90,6 +90,7 @@ impl From<TaskError> for CardError {
                 message: invalid_message,
                 ..
             } => CardError::Invalid(invalid_message),
+            TaskError::Conflict(conflict_message) => CardError::Conflict(conflict_message),
             TaskError::NotFound => CardError::NotFound,
             TaskError::Database(database_error) => CardError::Database(database_error),
         }

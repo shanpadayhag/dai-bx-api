@@ -8,6 +8,7 @@ use crate::calendar_events::create::event_id;
 use crate::card_schedules::create::{create_schedule, read_card, schedule_id, weekly_review};
 use crate::card_schedules::runs::run_now;
 use crate::cards::archive::{archive_card, restore_card};
+use crate::cards::cases::read_group_tasks;
 use crate::cards::create::add_card;
 use crate::cards::history::{drag_card, move_shapes, read_history, shape};
 use crate::cards::triggers::{ReleaseBoard, import_linked_tasks, release_board, save_triggers};
@@ -22,7 +23,7 @@ use crate::tasks::create::{add_task, find_task_named, task_id_named};
 use crate::tracking::closing::find_calendar_event;
 use crate::tracking::finish::post_finish;
 use crate::tracking::running::list_running;
-use crate::tracking::start::{start_card, start_task};
+use crate::tracking::start::{add_top_level_task, start_card, start_task};
 
 pub async fn set_automations(
     db_pool: &PgPool,
@@ -200,12 +201,8 @@ async fn leaving_a_stop_column_ends_the_card_s_and_its_tasks_clocks_only(db_pool
         &task_id_named(&group_tasks, "Ship"),
     )
     .await;
-    start_task(
-        &db_pool,
-        &signed_in_person,
-        &task_id_named(&group_tasks, "Inbox zero"),
-    )
-    .await;
+    let (errand_task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Inbox zero").await;
+    start_task(&db_pool, &signed_in_person, &errand_task_id).await;
     let card_event = start_card(&db_pool, &signed_in_person, &release_board.card_id).await;
     set_automations(
         &db_pool,
@@ -257,14 +254,17 @@ async fn entering_a_done_column_ticks_every_open_linked_task_and_stops_the_clock
     let signed_in_person = sign_in_new_person(&db_pool).await;
     let release_board = release_board(&db_pool, &signed_in_person).await;
     let card_id = release_board.card_id.as_str();
-    let visible_group =
+    let linked_group =
         import_linked_tasks(&db_pool, &signed_in_person, card_id, &["Ship", "Test"]).await;
-    let visible_group_id = visible_group["group"]["id"].as_str().expect("an id");
-    let ship_task_id = task_id_named(&visible_group, "Ship");
+    let linked_group_id = linked_group["group"]["id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+    let ship_task_id = task_id_named(&linked_group, "Ship");
     add_task(
         &db_pool,
         &signed_in_person,
-        visible_group_id,
+        &linked_group_id,
         "Write the notes",
         Some(&ship_task_id),
     )
@@ -272,22 +272,21 @@ async fn entering_a_done_column_ticks_every_open_linked_task_and_stops_the_clock
     set_task_done(
         &db_pool,
         &signed_in_person,
-        &task_id_named(&visible_group, "Test"),
+        &task_id_named(&linked_group, "Test"),
         true,
     )
     .await;
-    let hidden_group =
-        import_linked_tasks(&db_pool, &signed_in_person, card_id, &["Announce"]).await;
-    hide_group(
+    let (_, errand_group_id) = add_top_level_task(&db_pool, &signed_in_person, "Inbox zero").await;
+    let linked_group = import_linked_tasks(
         &db_pool,
         &signed_in_person,
-        hidden_group["group"]["id"].as_str().expect("an id"),
+        card_id,
+        &["Announce", "Back up"],
     )
     .await;
-    let repeating_group =
-        import_linked_tasks(&db_pool, &signed_in_person, card_id, &["Back up"]).await;
-    uncheck_every_midnight(&db_pool, &signed_in_person, &repeating_group).await;
-    let back_up_task_id = task_id_named(&repeating_group, "Back up");
+    uncheck_every_midnight(&db_pool, &signed_in_person, &linked_group).await;
+    hide_group(&db_pool, &signed_in_person, &linked_group_id).await;
+    let back_up_task_id = task_id_named(&linked_group, "Back up");
     set_task_done(&db_pool, &signed_in_person, &back_up_task_id, true).await;
     tick_before_the_last_uncheck(&db_pool, &back_up_task_id).await;
     start_task(&db_pool, &signed_in_person, &ship_task_id).await;
@@ -311,18 +310,13 @@ async fn entering_a_done_column_ticks_every_open_linked_task_and_stops_the_clock
 
     assert_eq!(effect_counts(&moved_board), json!([false, 2, 4]));
     assert_eq!(running_count(&db_pool, &signed_in_person).await, 0);
-    let ticked_visible_group = read_group(&db_pool, &signed_in_person, &visible_group).await;
-    for task_name in ["Ship", "Test", "Write the notes"] {
-        assert!(done_flag(&ticked_visible_group, task_name), "{task_name}");
+    let ticked_group = read_group(&db_pool, &signed_in_person, &linked_group).await;
+    for task_name in ["Ship", "Test", "Write the notes", "Announce", "Back up"] {
+        assert!(done_flag(&ticked_group, task_name), "{task_name}");
     }
-    assert!(!done_flag(&ticked_visible_group, "Inbox zero"));
-    assert!(done_flag(
-        &read_group(&db_pool, &signed_in_person, &hidden_group).await,
-        "Announce"
-    ));
-    assert!(done_flag(
-        &read_group(&db_pool, &signed_in_person, &repeating_group).await,
-        "Back up"
+    assert!(!done_flag(
+        &read_group_tasks(&db_pool, &signed_in_person, &errand_group_id).await,
+        "Inbox zero"
     ));
     let activity_entries = list_entries(&db_pool, &signed_in_person).await;
     assert_eq!(

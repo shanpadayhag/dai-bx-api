@@ -1,0 +1,172 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT cards.id,\n                      cards.list_id,\n                      cards.position,\n                      card_items.kind AS \"kind!: CardKind\",\n                      card_items.task_id,\n                      card_items.group_id,\n                      card_items.group_name,\n                      card_items.title AS \"title!\",\n                      cards.notes,\n                      (extract(epoch FROM card_items.completed_at) * 1000)::bigint\n                          AS completed_at_millis,\n                      (extract(epoch FROM cards.archived_at) * 1000)::bigint AS archived_at_millis,\n                      cards.archived_how,\n                      to_char(card_items.due_date, 'YYYY-MM-DD') AS due_date,\n                      to_char(card_items.due_time, 'HH24:MI') AS due_time,\n                      (SELECT count(*)\n                       FROM calendar_events\n                       WHERE calendar_events.card_id = cards.id\n                          OR calendar_events.task_id = cards.task_id) AS \"tracked_event_count!\"\n               FROM cards\n               JOIN card_items ON card_items.id = cards.id\n               WHERE cards.id = $1 AND cards.user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "list_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "list_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "kind!: CardKind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "card_items",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "task_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "card_items",
+            "name": "task_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "group_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "card_items",
+            "name": "group_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "group_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "card_items",
+            "name": "group_name"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "card_items",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "notes",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "notes"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "completed_at_millis",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "archived_at_millis",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "archived_how",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "archived_how"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "due_date",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "due_time",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "tracked_event_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      null,
+      null,
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "8b9227df175114fa6431af4882df10110f27e85608b26e9a9892922e267c4c67"
+}
