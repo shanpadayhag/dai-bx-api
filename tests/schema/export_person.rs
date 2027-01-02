@@ -103,7 +103,8 @@ async fn an_export_holds_every_table_and_column_kept_about_a_person(db_pool: PgP
     seed_person_with_everything(&db_pool, "ana").await;
     let kept_columns: Vec<(String, String)> = sqlx::query_as(
         "SELECT table_name::text, column_name::text FROM information_schema.columns
-         WHERE table_schema = 'public'",
+         JOIN information_schema.tables USING (table_schema, table_name)
+         WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
     )
     .fetch_all(&db_pool)
     .await

@@ -36,6 +36,7 @@ pub struct TaskMatchResponse {
     pub group_name: String,
     pub group_hidden: bool,
     pub parent_names: Vec<String>,
+    pub list_name: Option<String>,
     pub done: bool,
     pub running: bool,
 }
@@ -49,6 +50,7 @@ impl From<TaskMatch> for TaskMatchResponse {
             group_name: task_match.group_name,
             group_hidden: task_match.is_group_hidden,
             parent_names: task_match.parent_names,
+            list_name: task_match.list_name,
             done: task_match.is_done,
             running: task_match.is_running,
         }
@@ -61,6 +63,7 @@ pub struct GroupMatchResponse {
     pub id: String,
     pub name: String,
     pub hidden: bool,
+    pub list_name: Option<String>,
     pub open_task_count: i64,
 }
 
@@ -70,6 +73,7 @@ impl From<GroupMatch> for GroupMatchResponse {
             id: group_match.id.to_string(),
             name: group_match.name,
             hidden: group_match.is_hidden,
+            list_name: group_match.list_name,
             open_task_count: group_match.open_task_count,
         }
     }
@@ -83,6 +87,7 @@ pub struct CardMatchResponse {
     pub board_id: String,
     pub board_name: String,
     pub list_name: String,
+    pub group_name: Option<String>,
     pub archived: bool,
     pub running: bool,
     pub snippet: Option<String>,
@@ -96,6 +101,7 @@ impl From<CardMatch> for CardMatchResponse {
             board_id: card_match.board_id.to_string(),
             board_name: card_match.board_name,
             list_name: card_match.list_name,
+            group_name: card_match.group_name,
             archived: card_match.is_archived,
             running: card_match.is_running,
             snippet: card_match.snippet,

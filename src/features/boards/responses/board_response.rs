@@ -1,10 +1,11 @@
 use serde::Serialize;
 
 use crate::core::idle_length::IdleLength;
+use crate::core::utc_instant::UtcInstant;
 
 use crate::features::boards::entities::board::{
-    Board, BoardCard, BoardList, BoardProperty, BoardPropertyKind, BoardSummary, CardValue,
-    CardValueContent, PropertyOption,
+    Board, BoardCard, BoardList, BoardProperty, BoardPropertyKind, BoardSummary, CardKind,
+    CardValue, CardValueContent, PropertyOption,
 };
 use crate::features::boards::entities::list_entry_automation::ListEntryAutomation;
 
@@ -45,6 +46,11 @@ pub struct CardValueResponse {
 #[serde(rename_all = "camelCase")]
 pub struct BoardCardResponse {
     pub id: String,
+    pub kind: CardKind,
+    pub task_id: Option<String>,
+    pub group_id: Option<String>,
+    pub group_name: Option<String>,
+    pub is_done: bool,
     pub list_id: Option<String>,
     pub position: Option<i32>,
     pub title: String,
@@ -81,11 +87,13 @@ pub struct BoardPropertyResponse {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BoardResponse {
     pub board: BoardSummaryResponse,
     pub lists: Vec<BoardListResponse>,
     pub cards: Vec<BoardCardResponse>,
     pub properties: Vec<BoardPropertyResponse>,
+    pub recheck_at: Option<String>,
 }
 
 impl From<BoardSummary> for BoardSummaryResponse {
@@ -131,6 +139,11 @@ impl From<BoardCard> for BoardCardResponse {
     fn from(board_card: BoardCard) -> Self {
         Self {
             id: board_card.id.to_string(),
+            kind: board_card.kind,
+            task_id: board_card.task_id.map(|task_id| task_id.to_string()),
+            group_id: board_card.group_id.map(|group_id| group_id.to_string()),
+            group_name: board_card.group_name,
+            is_done: board_card.is_done,
             list_id: board_card.list_id.map(|list_id| list_id.to_string()),
             position: board_card.position,
             title: board_card.title,
@@ -197,6 +210,7 @@ impl From<Board> for BoardResponse {
                 .into_iter()
                 .map(BoardPropertyResponse::from)
                 .collect(),
+            recheck_at: board.recheck_at.map(UtcInstant::to_iso_text),
         }
     }
 }

@@ -10,23 +10,8 @@ use crate::features::cards::entities::card_trigger::TriggerEvent;
 use crate::features::task_groups::actions::find_uncheck_cutoffs::FindUncheckCutoffs;
 use crate::features::tasks::actions::lock_group_of_task::LockGroupOfTask;
 use crate::features::tasks::data_sources::postgres::task_source::PostgresTaskSource;
-use crate::features::tasks::entities::task::{CompletedLinkedTask, GroupTasks};
+use crate::features::tasks::entities::task::GroupTasks;
 use crate::features::tasks::error::TaskError;
-
-fn finishing_task_per_card(
-    completed_task_id: Uuid,
-    mut completed_linked_tasks: Vec<CompletedLinkedTask>,
-) -> Vec<CompletedLinkedTask> {
-    completed_linked_tasks.sort_by_key(|completed_linked_task| {
-        (
-            completed_linked_task.card_id,
-            completed_linked_task.task_id != completed_task_id,
-            completed_linked_task.task_id,
-        )
-    });
-    completed_linked_tasks.dedup_by_key(|completed_linked_task| completed_linked_task.card_id);
-    completed_linked_tasks
-}
 
 #[derive(Default)]
 pub struct CompleteTaskInTransaction {
@@ -77,7 +62,7 @@ impl CompleteTaskInTransaction {
                 uncheck_cutoff_millis,
             )
             .await?;
-        for finishing_task in finishing_task_per_card(task_id, completed_linked_tasks) {
+        for finishing_task in completed_linked_tasks {
             self.fire_card_trigger
                 .execute(
                     &mut *connection,

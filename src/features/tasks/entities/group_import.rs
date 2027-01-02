@@ -1,11 +1,14 @@
+use std::collections::{HashMap, HashSet};
+
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::features::boards::entities::board::CardKind;
 use crate::features::tasks::entities::task::{MAX_TASK_DEPTH, TASK_NAME_MAX_CHARACTERS};
 
 pub const MAX_IMPORT_BYTES: usize = 1024 * 1024;
 pub const MAX_IMPORTED_TASKS: usize = 2000;
-const GROUP_NAME_MAX_CHARACTERS: usize = 200;
+const GROUP_NAME_MAX_CHARACTERS: usize = 500;
 pub const UNKNOWN_CARD_MESSAGE: &str = "no card of yours has that id";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +37,90 @@ pub struct ImportProblem {
     pub path: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReferencedCard {
+    pub id: Uuid,
+    pub board_id: Uuid,
+    pub title: String,
+    pub kind: CardKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlainTaskReason {
+    CardIsTask,
+    CardIsGroup,
+    CardAlreadyTaken,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlainTask {
+    pub task_name: String,
+    pub card_title: String,
+    pub reason: PlainTaskReason,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlannedTakeover {
+    pub task_index: usize,
+    pub card_id: Uuid,
+    pub board_id: Uuid,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CardLinkPlan {
+    pub takeovers: Vec<PlannedTakeover>,
+    pub plain_tasks: Vec<PlainTask>,
+}
+
+impl GroupImport {
+    pub fn referenced_card_ids(&self) -> Vec<Uuid> {
+        self.tasks
+            .iter()
+            .filter_map(|imported_task| imported_task.card_reference.as_ref())
+            .map(|card_reference| card_reference.card_id)
+            .collect()
+    }
+
+    pub fn plan_card_links(
+        &self,
+        referenced_cards: &[ReferencedCard],
+    ) -> Result<CardLinkPlan, ImportProblem> {
+        let cards_by_id: HashMap<Uuid, &ReferencedCard> = referenced_cards
+            .iter()
+            .map(|referenced_card| (referenced_card.id, referenced_card))
+            .collect();
+        let mut taken_card_ids = HashSet::new();
+        let mut card_link_plan = CardLinkPlan::default();
+        for (task_index, imported_task) in self.tasks.iter().enumerate() {
+            let Some(card_reference) = &imported_task.card_reference else {
+                continue;
+            };
+            let referenced_card = cards_by_id
+                .get(&card_reference.card_id)
+                .ok_or_else(|| problem_at(UNKNOWN_CARD_MESSAGE, card_reference.path.as_str()))?;
+            let plain_reason = match referenced_card.kind {
+                CardKind::Task => Some(PlainTaskReason::CardIsTask),
+                CardKind::Group => Some(PlainTaskReason::CardIsGroup),
+                CardKind::Card if taken_card_ids.insert(referenced_card.id) => None,
+                CardKind::Card => Some(PlainTaskReason::CardAlreadyTaken),
+            };
+            match plain_reason {
+                None => card_link_plan.takeovers.push(PlannedTakeover {
+                    task_index,
+                    card_id: referenced_card.id,
+                    board_id: referenced_card.board_id,
+                }),
+                Some(reason) => card_link_plan.plain_tasks.push(PlainTask {
+                    task_name: imported_task.name.clone(),
+                    card_title: referenced_card.title.clone(),
+                    reason,
+                }),
+            }
+        }
+        Ok(card_link_plan)
+    }
+}
+
 fn problem_at(message: &'static str, path: impl Into<String>) -> ImportProblem {
     ImportProblem {
         message,
@@ -49,7 +136,7 @@ fn read_group_name(group_object: &serde_json::Map<String, Value>) -> Result<Stri
         .filter(|trimmed_name| !trimmed_name.is_empty())
         .ok_or_else(|| problem_at("the group needs a name", "name"))?;
     if trimmed_name.chars().count() > GROUP_NAME_MAX_CHARACTERS {
-        return Err(problem_at("a group name is 1 to 200 characters", "name"));
+        return Err(problem_at("a group name is 1 to 500 characters", "name"));
     }
     Ok(trimmed_name.to_owned())
 }

@@ -10,6 +10,7 @@ use crate::card_schedules::create::{
 };
 use crate::card_schedules::pause::pause_schedule;
 use crate::card_schedules::reads::read_board;
+use crate::cards::cases::{put_card_in_group, put_group_on_board};
 use crate::cards::create::{add_card, board_with_cards, card_id, card_titles_by_list};
 use crate::cards::history::{move_shapes, read_history};
 use crate::cards::triggers::{import_linked_tasks, save_triggers};
@@ -17,7 +18,7 @@ use crate::support::{
     SignedInPerson, build_test_app, delete_with_cookies, get_with_cookies, post_json_with_cookies,
     response_json, sign_in_new_person,
 };
-use crate::tasks::create::task_id_named;
+use crate::tasks::create::{create_group_id, task_id_named};
 use crate::tracking::start::start_task;
 
 pub async fn post_card_action(
@@ -236,6 +237,7 @@ async fn lists_archived_cards_newest_first_and_leaves_them_off_the_board(db_pool
 
     let newer_card = &two_archived["cards"][0];
     assert_eq!(newer_card["title"], "Newer");
+    assert_eq!(newer_card["kind"], "card");
     assert_eq!(newer_card["fromListName"], "Doing");
     assert_eq!(newer_card["how"], "byHand");
     assert!(newer_card["archivedAt"].is_string());
@@ -364,6 +366,50 @@ async fn triggers_and_schedule_runs_leave_an_archived_card_alone_and_it_can_be_d
             .as_array()
             .is_some_and(Vec::is_empty)
     );
+}
+
+#[sqlx::test]
+async fn an_archived_card_says_whether_it_is_a_task_or_a_group(db_pool: PgPool) {
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    let board = board_with_cards(
+        &db_pool,
+        &signed_in_person,
+        &[("Monday", &["Note", "Call"])],
+    )
+    .await;
+    let note_card_id = card_id(&board, "Note").to_owned();
+    let call_card_id = card_id(&board, "Call").to_owned();
+    let today_group_id = create_group_id(&db_pool, &signed_in_person).await;
+    put_card_in_group(&db_pool, &signed_in_person, &call_card_id, &today_group_id).await;
+    let board_with_group = put_group_on_board(
+        &db_pool,
+        &signed_in_person,
+        &today_group_id,
+        list_id(&board, "Monday"),
+    )
+    .await;
+    archive_card(&db_pool, &signed_in_person, &note_card_id).await;
+    archive_card(&db_pool, &signed_in_person, &call_card_id).await;
+    archive_card(
+        &db_pool,
+        &signed_in_person,
+        card_id(&board_with_group, "Today"),
+    )
+    .await;
+
+    let archived = list_archived(&db_pool, &signed_in_person, board_id(&board), "").await;
+
+    let kind_of = |title: &str| {
+        archived["cards"]
+            .as_array()
+            .expect("a list of cards")
+            .iter()
+            .find(|archived_card| archived_card["title"] == title)
+            .map(|archived_card| archived_card["kind"].clone())
+    };
+    assert_eq!(kind_of("Note"), Some(json!("card")));
+    assert_eq!(kind_of("Call"), Some(json!("task")));
+    assert_eq!(kind_of("Today"), Some(json!("group")));
 }
 
 #[sqlx::test]

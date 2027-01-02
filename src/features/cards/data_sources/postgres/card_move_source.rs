@@ -108,7 +108,7 @@ impl PostgresCardMoveSource {
             "SELECT DISTINCT tasks.group_id
              FROM tasks
              WHERE tasks.user_id = $1
-               AND (tasks.card_id = $2
+               AND (tasks.id IN (SELECT card_tasks.task_id FROM card_tasks WHERE card_tasks.card_id = $2)
                     OR tasks.id = ANY($3)
                     OR tasks.id IN (
                         SELECT calendar_events.task_id

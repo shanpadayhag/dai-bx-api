@@ -51,14 +51,15 @@ impl PostgresBoardListSource {
         list_id: Uuid,
     ) -> Result<Vec<ExportedCard>, sqlx::Error> {
         let card_rows = sqlx::query!(
-            r#"SELECT id,
-                      title,
-                      to_char(due_date, 'YYYY-MM-DD') AS due_date,
-                      to_char(due_time, 'HH24:MI') AS due_time,
-                      notes
+            r#"SELECT cards.id,
+                      card_items.title AS "title!",
+                      to_char(card_items.due_date, 'YYYY-MM-DD') AS due_date,
+                      to_char(card_items.due_time, 'HH24:MI') AS due_time,
+                      cards.notes
                FROM cards
-               WHERE list_id = $1
-               ORDER BY position"#,
+               JOIN card_items ON card_items.id = cards.id
+               WHERE cards.list_id = $1
+               ORDER BY cards.position"#,
             list_id,
         )
         .fetch_all(executor)

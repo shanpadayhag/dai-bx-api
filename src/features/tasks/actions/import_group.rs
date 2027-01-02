@@ -1,18 +1,19 @@
-use std::collections::HashSet;
-
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::features::cards::actions::take_over_cards::TakeOverCards;
+use crate::features::cards::entities::card_item::CardTakeover;
 use crate::features::task_groups::actions::create_task_group::CreateTaskGroup;
 use crate::features::task_groups::entities::task_group::TaskGroupDetails;
 use crate::features::tasks::data_sources::postgres::task_source::PostgresTaskSource;
-use crate::features::tasks::entities::group_import::{GroupImport, UNKNOWN_CARD_MESSAGE};
+use crate::features::tasks::entities::group_import::{CardLinkPlan, GroupImport};
 use crate::features::tasks::entities::task::{GroupTasks, NewTask};
 use crate::features::tasks::error::TaskError;
 
 pub struct ImportGroup<'a> {
     db_pool: &'a PgPool,
     create_task_group: CreateTaskGroup,
+    take_over_cards: TakeOverCards,
     postgres_task_source: PostgresTaskSource,
 }
 
@@ -31,10 +32,6 @@ fn new_tasks_for(group_import: &GroupImport, user_id: Uuid, task_group_id: Uuid)
                 .and_then(|parent_index| task_ids.get(parent_index).copied()),
             position: imported_task.position,
             name: imported_task.name.clone(),
-            card_id: imported_task
-                .card_reference
-                .as_ref()
-                .map(|card_reference| card_reference.card_id),
         })
         .collect()
 }
@@ -44,6 +41,7 @@ impl<'a> ImportGroup<'a> {
         Self {
             db_pool,
             create_task_group: CreateTaskGroup::new(),
+            take_over_cards: TakeOverCards::new(),
             postgres_task_source: PostgresTaskSource,
         }
     }
@@ -54,32 +52,16 @@ impl<'a> ImportGroup<'a> {
         group_import: &GroupImport,
     ) -> Result<GroupTasks, TaskError> {
         let mut import_transaction = self.db_pool.begin().await?;
-        let card_references: Vec<_> = group_import
-            .tasks
-            .iter()
-            .filter_map(|imported_task| imported_task.card_reference.as_ref())
-            .collect();
-        if !card_references.is_empty() {
-            let referenced_card_ids: Vec<Uuid> = card_references
-                .iter()
-                .map(|card_reference| card_reference.card_id)
-                .collect();
-            let owned_card_ids: HashSet<Uuid> = self
+        let referenced_card_ids = group_import.referenced_card_ids();
+        let card_link_plan = if referenced_card_ids.is_empty() {
+            CardLinkPlan::default()
+        } else {
+            let referenced_cards = self
                 .postgres_task_source
-                .find_owned_card_ids(&mut *import_transaction, user_id, &referenced_card_ids)
-                .await?
-                .into_iter()
-                .collect();
-            if let Some(unknown_card_reference) = card_references
-                .iter()
-                .find(|card_reference| !owned_card_ids.contains(&card_reference.card_id))
-            {
-                return Err(TaskError::InvalidAt {
-                    message: UNKNOWN_CARD_MESSAGE.to_owned(),
-                    path: unknown_card_reference.path.clone(),
-                });
-            }
-        }
+                .list_referenced_cards(&mut *import_transaction, user_id, &referenced_card_ids)
+                .await?;
+            group_import.plan_card_links(&referenced_cards)?
+        };
         let created_task_group = self
             .create_task_group
             .execute(&mut *import_transaction, user_id, &group_import.name)
@@ -93,6 +75,33 @@ impl<'a> ImportGroup<'a> {
                 &new_tasks,
             )
             .await?;
+        if !card_link_plan.takeovers.is_empty() {
+            let board_ids: Vec<Uuid> = card_link_plan
+                .takeovers
+                .iter()
+                .map(|planned_takeover| planned_takeover.board_id)
+                .collect();
+            let card_takeovers: Vec<CardTakeover> = card_link_plan
+                .takeovers
+                .iter()
+                .filter_map(|planned_takeover| {
+                    new_tasks
+                        .get(planned_takeover.task_index)
+                        .map(|new_task| CardTakeover {
+                            card_id: planned_takeover.card_id,
+                            task_id: new_task.id,
+                        })
+                })
+                .collect();
+            self.take_over_cards
+                .execute(
+                    &mut import_transaction,
+                    user_id,
+                    &board_ids,
+                    &card_takeovers,
+                )
+                .await?;
+        }
         let group_tasks = self
             .postgres_task_source
             .list_for_group(&mut *import_transaction, created_task_group.id, None)

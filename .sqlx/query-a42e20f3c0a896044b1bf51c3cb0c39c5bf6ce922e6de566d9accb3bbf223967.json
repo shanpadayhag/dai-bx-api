@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                   SELECT 1\n                   FROM cards\n                   JOIN calendar_events\n                     ON calendar_events.card_id = cards.id\n                     OR calendar_events.task_id = cards.task_id\n                   WHERE cards.id = $1\n                     AND calendar_events.kind = 'tracked'\n                     AND calendar_events.ends_at IS NULL\n               ) AS \"is_running!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "is_running!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a42e20f3c0a896044b1bf51c3cb0c39c5bf6ce922e6de566d9accb3bbf223967"
+}

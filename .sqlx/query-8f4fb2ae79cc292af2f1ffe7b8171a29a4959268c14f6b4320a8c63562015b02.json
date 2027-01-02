@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE calendar_events\n             SET task_id = cards.task_id, card_id = NULL, updated_at = now()\n             FROM cards\n             WHERE cards.id = ANY($2)\n               AND cards.task_id IS NOT NULL\n               AND calendar_events.card_id = cards.id\n               AND calendar_events.user_id = $1\n               AND calendar_events.ends_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8f4fb2ae79cc292af2f1ffe7b8171a29a4959268c14f6b4320a8c63562015b02"
+}

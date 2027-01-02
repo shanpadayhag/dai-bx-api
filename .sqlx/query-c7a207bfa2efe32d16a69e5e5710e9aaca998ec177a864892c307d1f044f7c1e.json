@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE open_tasks AS (\n                 SELECT tasks.id, tasks.parent_id\n                 FROM tasks\n                 LEFT JOIN unnest($3::uuid[], $4::bigint[])\n                      AS uncheck_cutoffs(group_id, cutoff_millis)\n                      ON uncheck_cutoffs.group_id = tasks.group_id\n                 WHERE tasks.group_id = ANY($2)\n                   AND (tasks.completed_at\n                        >= coalesce(to_timestamp(uncheck_cutoffs.cutoff_millis / 1000.0),\n                                    '-infinity')) IS NOT TRUE\n             ),\n             completing_tasks AS (\n                 SELECT open_tasks.id\n                 FROM open_tasks\n                 JOIN card_tasks ON card_tasks.task_id = open_tasks.id\n                 WHERE card_tasks.card_id = $1\n                 UNION\n                 SELECT open_tasks.id\n                 FROM open_tasks\n                 JOIN completing_tasks ON open_tasks.parent_id = completing_tasks.id\n             )\n             UPDATE tasks\n             SET completed_at = now(), updated_at = now()\n             WHERE id IN (SELECT id FROM completing_tasks)\n             RETURNING id,\n                       id IN (\n                           SELECT card_tasks.task_id FROM card_tasks WHERE card_tasks.card_id = $1\n                       ) AS \"is_linked!\",\n                       (parent_id IS NOT NULL) AS \"is_subtask!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "tasks",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "is_linked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "is_subtask!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "UuidArray",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "c7a207bfa2efe32d16a69e5e5710e9aaca998ec177a864892c307d1f044f7c1e"
+}

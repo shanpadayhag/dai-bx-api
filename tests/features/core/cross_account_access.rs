@@ -133,6 +133,7 @@ fn app_routes() -> Vec<AppRoute> {
         any_session(Method::GET, "/task-groups"),
         any_session(Method::POST, "/task-groups"),
         any_session(Method::POST, "/task-groups/import"),
+        any_session(Method::POST, "/task-groups/import/preview"),
         any_session(Method::GET, "/tracking/running"),
         owned(Method::GET, "/boards/{board_id}"),
         owned_with(
@@ -213,6 +214,18 @@ fn app_routes() -> Vec<AppRoute> {
             "/cards/{card_id}/triggers",
             |records| json!({ "startedListId": records.list_id, "finishedListId": null }),
         ),
+        owned(Method::DELETE, "/cards/{card_id}/place"),
+        owned_with(
+            Method::PUT,
+            "/cards/{card_id}/group",
+            |records| json!({ "groupId": records.task_group_id }),
+        ),
+        owned(Method::DELETE, "/cards/{card_id}/group"),
+        owned_with(
+            Method::POST,
+            "/cards/{card_id}/steps",
+            |_| json!({ "name": "Taken" }),
+        ),
         owned(Method::POST, "/cards/{card_id}/archive"),
         owned(Method::POST, "/cards/{card_id}/restore"),
         owned(Method::GET, "/cards/{card_id}/history"),
@@ -251,6 +264,11 @@ fn app_routes() -> Vec<AppRoute> {
         owned(Method::POST, "/task-groups/{task_group_id}/show"),
         owned(Method::GET, "/task-groups/{task_group_id}/tasks"),
         owned_with(
+            Method::PUT,
+            "/task-groups/{task_group_id}/card",
+            |records| json!({ "listId": records.list_id }),
+        ),
+        owned_with(
             Method::POST,
             "/task-groups/{task_group_id}/tasks",
             |_| json!({ "name": "Taken" }),
@@ -267,6 +285,11 @@ fn app_routes() -> Vec<AppRoute> {
             Method::POST,
             "/tasks/{task_id}/move",
             |records| json!({ "groupId": records.task_group_id, "parentId": null, "position": 0 }),
+        ),
+        owned_with(
+            Method::PUT,
+            "/tasks/{task_id}/card",
+            |records| json!({ "listId": records.list_id }),
         ),
         owned(Method::POST, "/tasks/{task_id}/start"),
         owned_with(
@@ -652,6 +675,21 @@ async fn an_own_record_cannot_point_at_another_accounts_records(db_pool: PgPool)
             Method::POST,
             format!("/cards/{}/move", own_records.card_id),
             json!({ "listId": owner_records.list_id, "position": 0 }),
+        ),
+        (
+            Method::PUT,
+            format!("/tasks/{}/card", own_records.task_id),
+            json!({ "listId": owner_records.list_id }),
+        ),
+        (
+            Method::PUT,
+            format!("/task-groups/{}/card", own_records.task_group_id),
+            json!({ "listId": owner_records.list_id }),
+        ),
+        (
+            Method::PUT,
+            format!("/cards/{}/group", own_records.card_id),
+            json!({ "groupId": owner_records.task_group_id }),
         ),
         (
             Method::PUT,

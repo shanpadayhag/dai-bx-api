@@ -285,7 +285,7 @@ async fn unchecks_still_work_while_hidden(db_pool: PgPool) {
     tick_before_the_last_uncheck(&db_pool, &draft_task_id).await;
     let after_uncheck = list_groups(&db_pool, &signed_in_person).await;
 
-    assert_eq!(after_tick["openTaskCount"], 1);
-    assert_eq!(after_uncheck[0]["openTaskCount"], 2);
+    assert_eq!(after_tick["openTaskCount"], 0);
+    assert_eq!(after_uncheck[0]["openTaskCount"], 1);
     assert_eq!(after_uncheck[0]["hidden"], true);
 }

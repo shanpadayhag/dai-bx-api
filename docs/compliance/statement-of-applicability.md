@@ -1,7 +1,7 @@
 # Statement of Applicability
 
 - **Owner:** Shan Padayhag
-- **Version:** 2026-12-31, for api v1.14.1 and web v3.14.1
+- **Version:** 2027-01-02, for api v1.15.0 and web v3.15.0
 - **Next review:** 2027-06-30
 
 Every control in Annex A of ISO/IEC 27001:2022, and where DaiBX stands on it. The numbers are the standard's. The labels are ours, because the standard's text is copyrighted: read it for the exact wording. This is a self-assessment, not a certificate: see [How DaiBX manages security](isms.md).

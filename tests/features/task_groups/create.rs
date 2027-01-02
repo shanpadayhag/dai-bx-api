@@ -43,6 +43,7 @@ async fn creates_a_group_with_just_a_trimmed_name_and_no_category(db_pool: PgPoo
     assert_eq!(
         response_keys,
         vec![
+            "card",
             "hidden",
             "id",
             "name",
@@ -74,7 +75,7 @@ async fn allows_two_groups_with_the_same_name(db_pool: PgPool) {
 async fn refuses_a_name_that_is_empty_or_too_long(db_pool: PgPool) {
     let signed_in_person = sign_in_new_person(&db_pool).await;
 
-    for rejected_name in ["  ", &"a".repeat(201)] {
+    for rejected_name in ["  ", &"a".repeat(501)] {
         let response = post_json_with_cookies(
             build_test_app(db_pool.clone()),
             "/task-groups",
@@ -86,7 +87,7 @@ async fn refuses_a_name_that_is_empty_or_too_long(db_pool: PgPool) {
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(
             response_json(response).await,
-            json!({ "error": "a group name is 1 to 200 characters" })
+            json!({ "error": "a group name is 1 to 500 characters" })
         );
     }
 }

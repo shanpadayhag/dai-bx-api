@@ -2,8 +2,10 @@ use axum::http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
 
+use crate::board_lists::create::list_id;
 use crate::calendar_events::create::{create_planned_event, post_event};
 use crate::cards::archive::archive_card;
+use crate::cards::cases::{put_group_on_board, put_task_on_board};
 use crate::cards::create::{board_with_cards, card_id};
 use crate::search::{listed_values, search_for};
 use crate::support::{
@@ -280,4 +282,65 @@ async fn never_finds_another_persons_cards_or_events(db_pool: PgPool) {
 
     assert!(listed_values(&search_results, "cards", "title").is_empty());
     assert!(listed_values(&search_results, "events", "title").is_empty());
+}
+
+#[sqlx::test]
+async fn shows_one_row_for_an_item_with_its_group_and_column(db_pool: PgPool) {
+    let signed_in_person = sign_in_new_person(&db_pool).await;
+    let board = board_with_cards(
+        &db_pool,
+        &signed_in_person,
+        &[("Monday", &["Passport alone"])],
+    )
+    .await;
+    let (task_id, group_id) =
+        add_top_level_task(&db_pool, &signed_in_person, "Passport photos").await;
+    let board = put_task_on_board(
+        &db_pool,
+        &signed_in_person,
+        &task_id,
+        list_id(&board, "Monday"),
+    )
+    .await;
+    write_card_notes(
+        &db_pool,
+        &signed_in_person,
+        card_id(&board, "Passport photos"),
+        "The passport office asks for a white background",
+    )
+    .await;
+    put_group_on_board(
+        &db_pool,
+        &signed_in_person,
+        &group_id,
+        list_id(&board, "Monday"),
+    )
+    .await;
+
+    let by_name = search_for(&db_pool, &signed_in_person, "q=passport").await;
+    let by_notes = search_for(&db_pool, &signed_in_person, "q=background").await;
+    let by_group_name = search_for(&db_pool, &signed_in_person, "q=today").await;
+
+    assert_eq!(
+        listed_values(&by_name, "tasks", "name"),
+        ["Passport photos"]
+    );
+    assert_eq!(by_name["tasks"]["items"][0]["listName"], "Monday");
+    assert_eq!(
+        listed_values(&by_name, "cards", "title"),
+        ["Passport alone"]
+    );
+    assert_eq!(
+        by_name["cards"]["items"][0]["groupName"],
+        serde_json::Value::Null
+    );
+    assert_eq!(
+        listed_values(&by_notes, "cards", "title"),
+        ["Passport photos"]
+    );
+    assert_eq!(by_notes["cards"]["items"][0]["groupName"], "Today");
+    assert!(by_notes["cards"]["items"][0]["snippet"].is_string());
+    assert_eq!(listed_values(&by_group_name, "groups", "name"), ["Today"]);
+    assert_eq!(by_group_name["groups"]["items"][0]["listName"], "Monday");
+    assert_eq!(by_group_name["cards"]["items"], serde_json::json!([]));
 }

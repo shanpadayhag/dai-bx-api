@@ -122,6 +122,7 @@ impl PostgresSearchSource {
                            FROM parent_tasks),
                           '{}'
                       ) AS "parent_names!",
+                      board_lists.name AS "list_name?",
                       matched_tasks.is_done AS "is_done!",
                       EXISTS (
                           SELECT 1 FROM calendar_events
@@ -133,6 +134,9 @@ impl PostgresSearchSource {
                FROM matched_tasks
                JOIN task_groups
                  ON task_groups.id = matched_tasks.group_id AND task_groups.user_id = $1
+               LEFT JOIN cards ON cards.task_id = matched_tasks.id AND cards.user_id = $1
+               LEFT JOIN board_lists
+                 ON board_lists.id = cards.list_id AND board_lists.user_id = $1
                ORDER BY matched_tasks.is_done,
                         matched_tasks.match_rank DESC,
                         matched_tasks.updated_at DESC,
@@ -157,11 +161,15 @@ impl PostgresSearchSource {
             r#"SELECT task_groups.id,
                       task_groups.name,
                       task_groups.hidden_at IS NOT NULL AS "is_hidden!",
+                      board_lists.name AS "list_name?",
                       (SELECT count(*) FROM tasks
                        WHERE tasks.group_id = task_groups.id
                          AND tasks.user_id = $1
                          AND tasks.completed_at IS NULL) AS "open_task_count!"
                FROM task_groups
+               LEFT JOIN cards ON cards.group_id = task_groups.id AND cards.user_id = $1
+               LEFT JOIN board_lists
+                 ON board_lists.id = cards.list_id AND board_lists.user_id = $1
                WHERE task_groups.user_id = $1
                  AND task_groups.search_vector @@ search_prefix_query($2)
                ORDER BY task_groups.hidden_at IS NOT NULL,
@@ -188,7 +196,9 @@ impl PostgresSearchSource {
             CardMatch,
             r#"WITH matched_cards AS (
                    SELECT cards.id,
-                          cards.title,
+                          coalesce(cards.title, tasks.name, task_groups.name) AS title,
+                          coalesce(task_groups.name, card_groups.name) AS group_name,
+                          cards.task_id,
                           cards.notes,
                           cards.board_id,
                           cards.list_id,
@@ -197,8 +207,13 @@ impl PostgresSearchSource {
                           ts_rank_cd(cards.search_vector, search_prefix_query($2)) AS match_rank,
                           cards.updated_at
                    FROM cards
+                   LEFT JOIN tasks ON tasks.id = cards.task_id
+                   LEFT JOIN task_groups AS card_groups ON card_groups.id = tasks.group_id
+                   LEFT JOIN task_groups ON task_groups.id = cards.group_id
                    WHERE cards.user_id = $1
                      AND cards.search_vector @@ search_prefix_query($2)
+                     AND (tasks.search_vector @@ search_prefix_query($2)) IS NOT TRUE
+                     AND (task_groups.search_vector @@ search_prefix_query($2)) IS NOT TRUE
                    ORDER BY is_archived, match_rank DESC, cards.updated_at DESC, cards.id
                    LIMIT $3
                )
@@ -211,11 +226,13 @@ impl PostgresSearchSource {
                           matched_cards.archived_from_list_name,
                           ''
                       ) AS "list_name!",
+                      matched_cards.group_name AS "group_name?",
                       matched_cards.is_archived AS "is_archived!",
                       EXISTS (
                           SELECT 1 FROM calendar_events
                           WHERE calendar_events.user_id = $1
-                            AND calendar_events.card_id = matched_cards.id
+                            AND (calendar_events.card_id = matched_cards.id
+                                 OR calendar_events.task_id = matched_cards.task_id)
                             AND calendar_events.kind = 'tracked'
                             AND calendar_events.ends_at IS NULL
                       ) AS "is_running!",
