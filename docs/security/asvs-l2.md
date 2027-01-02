@@ -52,7 +52,7 @@ Every request body is JSON, at most 64 KB (`DefaultBodyLimit`, `src/lib.rs`), an
 | --- | --- |
 | Name | 1 to 100 characters |
 | Task name, card title | 1 to 500 characters |
-| Task group name | 1 to 200 characters |
+| Task group name | 1 to 500 characters |
 | Board name, list name | 1 to 100 characters |
 | Category, property and option names | 1 to 50 characters |
 | Card notes | at most 20,000 characters |
@@ -68,6 +68,7 @@ The email address isn't input: it comes from Accounts' ID token at each sign-in.
 
 Checks across combined data, made in the same transaction as the write:
 - a task's parent must be in the same group and the same account, and a move can't put a task under itself or nest deeper than 32 levels;
+- a card is a task, a group or on its own, never two of these, and its task or group must belong to the same account;
 - a card's list must be on the card's board, and a property value must match its property's type and options;
 - a card trigger's target list must be on the same board, and a schedule's category and card must belong to the same account;
 - a calendar event ends after it starts; a task or card that is already running can't be started again, and a running event must be finished before its times change or it is deleted.
@@ -94,7 +95,7 @@ Sign-in, code and email limits are in Accounts' record.
 
 ### Group import file (5.1.1)
 
-The only upload is the task-group import, `POST /task-groups/import`. It is JSON, at most 1 MB, read into memory and never stored as a file. It holds a group name (1 to 200 characters) and up to 2,000 tasks nested at most 32 deep, each name following the task name rule. A task may point to a card, which must be one of the caller's own. Anything else is refused with the path of the first problem, and nothing is written unless the whole file is valid.
+The only upload is the task-group import, `POST /task-groups/import`, and its preview, `POST /task-groups/import/preview`, which writes nothing. It is JSON, at most 1 MB, read into memory and never stored as a file. It holds a group name (1 to 500 characters) and up to 2,000 tasks nested at most 32 deep, each name following the task name rule. A task may point to a card, which must be one of the caller's own. Anything else is refused with the path of the first problem, and nothing is written unless the whole file is valid.
 
 ### Access rules (8.1.1, 8.1.2)
 
