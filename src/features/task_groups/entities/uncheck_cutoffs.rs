@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use uuid::Uuid;
 
 use crate::core::utc_instant::UtcInstant;
@@ -7,6 +9,7 @@ use crate::features::task_groups::entities::group_timetable::GroupTimetable;
 pub struct UncheckCutoffs {
     pub group_ids: Vec<Uuid>,
     pub cutoff_millis: Vec<i64>,
+    pub next_unchecks: Vec<(Uuid, UtcInstant)>,
 }
 
 impl UncheckCutoffs {
@@ -24,20 +27,36 @@ impl UncheckCutoffs {
         })
     }
 
+    pub fn next_uncheck_among(
+        &self,
+        task_group_ids: impl Iterator<Item = Uuid>,
+    ) -> Option<UtcInstant> {
+        let wanted_group_ids: HashSet<Uuid> = task_group_ids.collect();
+        self.next_unchecks
+            .iter()
+            .filter(|(task_group_id, _)| wanted_group_ids.contains(task_group_id))
+            .map(|(_, next_uncheck_at)| *next_uncheck_at)
+            .min()
+    }
+
     pub fn from_timetables<'a>(
         group_timetables: impl Iterator<Item = (Uuid, &'a GroupTimetable)>,
     ) -> Self {
-        let (group_ids, cutoff_millis) = group_timetables
-            .filter_map(|(group_id, group_timetable)| {
-                group_timetable
-                    .last_uncheck_at
-                    .map(|last_uncheck_at| (group_id, last_uncheck_at.unix_millis()))
-            })
-            .unzip();
-        Self {
-            group_ids,
-            cutoff_millis,
+        let mut uncheck_cutoffs = Self::default();
+        for (group_id, group_timetable) in group_timetables {
+            if let Some(last_uncheck_at) = group_timetable.last_uncheck_at {
+                uncheck_cutoffs.group_ids.push(group_id);
+                uncheck_cutoffs
+                    .cutoff_millis
+                    .push(last_uncheck_at.unix_millis());
+            }
+            if let Some(next_uncheck_at) = group_timetable.next_uncheck_at {
+                uncheck_cutoffs
+                    .next_unchecks
+                    .push((group_id, next_uncheck_at));
+            }
         }
+        uncheck_cutoffs
     }
 }
 
@@ -80,6 +99,7 @@ mod tests {
             UncheckCutoffs {
                 group_ids: vec![unchecked_group_id],
                 cutoff_millis: vec![1_000],
+                next_unchecks: Vec::new(),
             }
         );
     }
@@ -102,5 +122,31 @@ mod tests {
         );
         assert!(!uncheck_cutoffs.is_done(unchecked_group_id, None));
         assert!(uncheck_cutoffs.is_done(Uuid::now_v7(), Some(UtcInstant::from_unix_millis(1))));
+    }
+
+    #[test]
+    fn finds_the_next_uncheck_among_only_the_asked_for_groups() {
+        let [early_group_id, late_group_id, other_group_id] = [(); 3].map(|()| Uuid::now_v7());
+        let timetable_with_next_uncheck = |next_uncheck_millis| GroupTimetable {
+            next_uncheck_at: Some(UtcInstant::from_unix_millis(next_uncheck_millis)),
+            ..timetable_with_last_uncheck(None)
+        };
+        let early_timetable = timetable_with_next_uncheck(2_000);
+        let late_timetable = timetable_with_next_uncheck(3_000);
+        let other_timetable = timetable_with_next_uncheck(1_000);
+        let uncheck_cutoffs = UncheckCutoffs::from_timetables(
+            [
+                (late_group_id, &late_timetable),
+                (early_group_id, &early_timetable),
+                (other_group_id, &other_timetable),
+            ]
+            .into_iter(),
+        );
+
+        assert_eq!(
+            uncheck_cutoffs.next_uncheck_among([late_group_id, early_group_id].into_iter()),
+            Some(UtcInstant::from_unix_millis(2_000))
+        );
+        assert_eq!(uncheck_cutoffs.next_uncheck_among(std::iter::empty()), None);
     }
 }

@@ -224,8 +224,8 @@ async fn refuses_values_outside_the_column_rules(db_pool: PgPool) {
             "an empty group name",
         ),
         (
-            "INSERT INTO task_groups (id, user_id, name) VALUES (gen_random_uuid(), $1, repeat('a', 201))",
-            "a 201-character group name",
+            "INSERT INTO task_groups (id, user_id, name) VALUES (gen_random_uuid(), $1, repeat('a', 501))",
+            "a 501-character group name",
         ),
     ];
 

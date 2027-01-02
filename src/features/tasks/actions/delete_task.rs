@@ -3,10 +3,11 @@ use uuid::Uuid;
 
 use crate::core::request_time_zone::RequestTimeZone;
 use crate::core::utc_instant::UtcInstant;
-use crate::features::calendar_events::actions::close_running_events::CloseRunningEvents;
-use crate::features::calendar_events::entities::calendar_event::ClosingScope;
+use crate::features::cards::actions::delete_item_cards::DeleteItemCards;
+use crate::features::cards::entities::card_item::BoardItem;
 use crate::features::task_groups::actions::find_uncheck_cutoffs::FindUncheckCutoffs;
 use crate::features::tasks::actions::lock_group_of_task::LockGroupOfTask;
+use crate::features::tasks::actions::remove_task::RemoveTask;
 use crate::features::tasks::data_sources::postgres::task_source::PostgresTaskSource;
 use crate::features::tasks::entities::task::GroupTasks;
 use crate::features::tasks::error::TaskError;
@@ -14,7 +15,8 @@ use crate::features::tasks::error::TaskError;
 pub struct DeleteTask<'a> {
     db_pool: &'a PgPool,
     lock_group_of_task: LockGroupOfTask,
-    close_running_events: CloseRunningEvents,
+    delete_item_cards: DeleteItemCards,
+    remove_task: RemoveTask,
     find_uncheck_cutoffs: FindUncheckCutoffs,
     postgres_task_source: PostgresTaskSource,
 }
@@ -24,7 +26,8 @@ impl<'a> DeleteTask<'a> {
         Self {
             db_pool,
             lock_group_of_task: LockGroupOfTask::new(),
-            close_running_events: CloseRunningEvents::new(),
+            delete_item_cards: DeleteItemCards::new(),
+            remove_task: RemoveTask::new(),
             find_uncheck_cutoffs: FindUncheckCutoffs::new(),
             postgres_task_source: PostgresTaskSource,
         }
@@ -42,20 +45,21 @@ impl<'a> DeleteTask<'a> {
             .lock_group_of_task
             .execute(&mut delete_transaction, user_id, task_id)
             .await?;
-        self.close_running_events
+        self.delete_item_cards
             .execute(
                 &mut delete_transaction,
                 user_id,
-                ClosingScope::Task(task_id),
+                BoardItem::Task(task_id),
+                now,
             )
             .await?;
-        let task_place = self
-            .postgres_task_source
-            .delete(&mut *delete_transaction, task_group_details.id, task_id)
-            .await?
-            .ok_or(TaskError::NotFound)?;
-        self.postgres_task_source
-            .close_position_gap(&mut *delete_transaction, task_group_details.id, task_place)
+        self.remove_task
+            .execute(
+                &mut delete_transaction,
+                user_id,
+                task_group_details.id,
+                task_id,
+            )
             .await?;
         let uncheck_cutoff_millis = self
             .find_uncheck_cutoffs

@@ -1,0 +1,138 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT task_groups.id,\n                      task_groups.name,\n                      task_groups.hidden_at IS NOT NULL AS \"is_hidden!\",\n                      coalesce(group_task_counts.open_task_count, 0) AS \"open_task_count!\",\n                      coalesce(group_task_counts.task_count, 0) AS \"task_count!\",\n                      cards.id AS \"card_id?\",\n                      cards.board_id AS \"card_board_id?\",\n                      boards.name AS \"card_board_name?\",\n                      cards.list_id AS card_list_id,\n                      board_lists.name AS \"card_list_name?\",\n                      to_char(cards.due_date, 'YYYY-MM-DD') AS card_due_date,\n                      to_char(cards.due_time, 'HH24:MI') AS card_due_time\n               FROM task_groups\n               LEFT JOIN cards ON cards.group_id = task_groups.id\n               LEFT JOIN boards ON boards.id = cards.board_id\n               LEFT JOIN board_lists ON board_lists.id = cards.list_id\n               LEFT JOIN (\n                   SELECT tasks.group_id,\n                          count(*) FILTER (\n                              WHERE tasks.completed_at IS NULL\n                                 OR tasks.completed_at\n                                    < coalesce(to_timestamp(uncheck_cutoffs.cutoff_millis / 1000.0),\n                                               '-infinity')\n                          ) AS open_task_count,\n                          count(*) AS task_count\n                   FROM tasks\n                   LEFT JOIN unnest($3::uuid[], $4::bigint[])\n                        AS uncheck_cutoffs(group_id, cutoff_millis)\n                        ON uncheck_cutoffs.group_id = tasks.group_id\n                   WHERE tasks.user_id = $1\n                   GROUP BY tasks.group_id\n               ) AS group_task_counts ON group_task_counts.group_id = task_groups.id\n               WHERE task_groups.user_id = $1\n                 AND (task_groups.id = $2 OR ($2::uuid IS NULL AND cards.archived_at IS NULL))\n               ORDER BY task_groups.created_at DESC, task_groups.id DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "task_groups",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "task_groups",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "is_hidden!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "open_task_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "task_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "card_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "card_board_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "board_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "card_board_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "boards",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "card_list_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "list_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "card_list_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "board_lists",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "card_due_date",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "card_due_time",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "UuidArray",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null,
+      false,
+      false,
+      false,
+      true,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "e9d4136496e85e747b37c42ef2089799554bf23536febcf2c08cd5790e8b6376"
+}

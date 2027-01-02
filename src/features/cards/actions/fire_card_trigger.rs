@@ -99,7 +99,7 @@ mod tests {
     use crate::features::cards::actions::archive_card::ArchiveCard;
     use crate::features::cards::data_sources::postgres::card_move_source::PostgresCardMoveSource;
     use crate::features::cards::data_sources::postgres::card_source::tests::{
-        seed_board_with_lists, seed_card, seed_user_id,
+        make_group_card, seed_board_with_lists, seed_card, seed_user_id,
     };
     use crate::features::cards::entities::card_trigger::TriggerChoice;
     use crate::features::task_groups::actions::create_task_group::CreateTaskGroup;
@@ -207,13 +207,7 @@ mod tests {
                 .await
                 .expect("the task should be added");
         }
-        let linked_task_ids: Vec<Uuid> =
-            sqlx::query_scalar("UPDATE tasks SET card_id = $1 WHERE group_id = $2 RETURNING id")
-                .bind(card_id)
-                .bind(task_group.id)
-                .fetch_all(&db_pool)
-                .await
-                .expect("tasks should link");
+        let linked_task_ids: Vec<Uuid> = make_group_card(&db_pool, card_id, task_group.id).await;
         let mut fires = Vec::new();
         for linked_task_id in linked_task_ids {
             fires.push(fire(&db_pool, user_id, card_id, TriggerKind::Finished).await);

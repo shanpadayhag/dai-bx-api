@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH wanted_links AS (\n                 SELECT DISTINCT ON (card_id) card_id, task_id\n                 FROM unnest($2::uuid[], $3::uuid[])\n                      WITH ORDINALITY AS wanted_links(card_id, task_id, link_order)\n                 ORDER BY card_id, link_order\n             ),\n             lone_cards AS (\n                 SELECT cards.id,\n                        wanted_links.task_id,\n                        cards.due_date,\n                        cards.due_time,\n                        concat_ws(\n                            E'\\n',\n                            CASE WHEN cards.title <> tasks.name THEN 'Was called: ' || cards.title END,\n                            CASE WHEN tasks.due_date IS NOT NULL\n                                      AND cards.due_date IS NOT NULL\n                                      AND (cards.due_date, cards.due_time)\n                                          IS DISTINCT FROM (tasks.due_date, tasks.due_time)\n                                 THEN concat_ws(\n                                     ' ',\n                                     'Was due:',\n                                     to_char(cards.due_date, 'YYYY-MM-DD'),\n                                     to_char(cards.due_time, 'HH24:MI')\n                                 )\n                            END,\n                            nullif(cards.notes, '')\n                        ) AS notes\n                 FROM wanted_links\n                 JOIN cards ON cards.id = wanted_links.card_id AND cards.user_id = $1\n                 JOIN tasks ON tasks.id = wanted_links.task_id AND tasks.user_id = $1\n                 WHERE cards.title IS NOT NULL AND tasks.parent_id IS NULL\n             ),\n             dated_tasks AS (\n                 UPDATE tasks\n                 SET due_date = lone_cards.due_date, due_time = lone_cards.due_time, updated_at = now()\n                 FROM lone_cards\n                 WHERE tasks.id = lone_cards.task_id\n                   AND tasks.due_date IS NULL\n                   AND lone_cards.due_date IS NOT NULL\n             )\n             UPDATE cards\n             SET task_id = lone_cards.task_id,\n                 title = NULL,\n                 due_date = NULL,\n                 due_time = NULL,\n                 notes = CASE\n                     WHEN char_length(lone_cards.notes) <= 20000 THEN lone_cards.notes\n                     ELSE cards.notes\n                 END,\n                 updated_at = now()\n             FROM lone_cards\n             WHERE cards.id = lone_cards.id\n             RETURNING cards.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d59828897a688460b768c333605545595db7072f1435ac281d114d1f51d404c4"
+}

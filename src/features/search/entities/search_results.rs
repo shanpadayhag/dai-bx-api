@@ -37,6 +37,7 @@ pub struct TaskMatch {
     pub group_name: String,
     pub is_group_hidden: bool,
     pub parent_names: Vec<String>,
+    pub list_name: Option<String>,
     pub is_done: bool,
     pub is_running: bool,
 }
@@ -46,6 +47,7 @@ pub struct GroupMatch {
     pub id: Uuid,
     pub name: String,
     pub is_hidden: bool,
+    pub list_name: Option<String>,
     pub open_task_count: i64,
 }
 
@@ -56,6 +58,7 @@ pub struct CardMatch {
     pub board_id: Uuid,
     pub board_name: String,
     pub list_name: String,
+    pub group_name: Option<String>,
     pub is_archived: bool,
     pub is_running: bool,
     pub snippet: Option<String>,

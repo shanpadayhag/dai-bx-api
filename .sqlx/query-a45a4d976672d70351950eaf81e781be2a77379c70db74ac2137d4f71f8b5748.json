@@ -1,0 +1,66 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT cards.id,\n                      card_items.title AS \"title!\",\n                      to_char(card_items.due_date, 'YYYY-MM-DD') AS due_date,\n                      to_char(card_items.due_time, 'HH24:MI') AS due_time,\n                      cards.notes\n               FROM cards\n               JOIN card_items ON card_items.id = cards.id\n               WHERE cards.list_id = $1\n               ORDER BY cards.position",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "card_items",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "due_date",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "due_time",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "notes",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "notes"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      null,
+      null,
+      false
+    ]
+  },
+  "hash": "a45a4d976672d70351950eaf81e781be2a77379c70db74ac2137d4f71f8b5748"
+}

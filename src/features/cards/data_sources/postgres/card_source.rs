@@ -2,7 +2,7 @@ use sqlx::PgExecutor;
 use uuid::Uuid;
 
 use crate::core::utc_instant::UtcInstant;
-use crate::features::boards::entities::board::{BoardCard, CardValue, CardValueContent};
+use crate::features::boards::entities::board::{BoardCard, CardKind, CardValue, CardValueContent};
 use crate::features::cards::entities::card::{
     CardChanges, CardDue, CardPlace, CardWithNotes, LinkedTask, NewCard,
 };
@@ -37,7 +37,7 @@ impl PostgresCardSource {
         card_id: Uuid,
     ) -> Result<Option<String>, sqlx::Error> {
         sqlx::query_scalar!(
-            "SELECT title FROM cards WHERE id = $1 AND user_id = $2",
+            r#"SELECT title AS "title!" FROM card_items WHERE id = $1 AND user_id = $2"#,
             card_id,
             user_id,
         )
@@ -75,28 +75,44 @@ impl PostgresCardSource {
         card_id: Uuid,
     ) -> Result<Option<CardWithNotes>, sqlx::Error> {
         let card_row = sqlx::query!(
-            r#"SELECT id,
-                      list_id,
-                      position,
-                      title,
-                      notes,
-                      (extract(epoch FROM archived_at) * 1000)::bigint AS archived_at_millis,
-                      archived_how,
-                      to_char(due_date, 'YYYY-MM-DD') AS due_date,
-                      to_char(due_time, 'HH24:MI') AS due_time,
+            r#"SELECT cards.id,
+                      cards.list_id,
+                      cards.position,
+                      card_items.kind AS "kind!: CardKind",
+                      card_items.task_id,
+                      card_items.group_id,
+                      card_items.group_name,
+                      card_items.title AS "title!",
+                      cards.notes,
+                      (extract(epoch FROM card_items.completed_at) * 1000)::bigint
+                          AS completed_at_millis,
+                      (extract(epoch FROM cards.archived_at) * 1000)::bigint AS archived_at_millis,
+                      cards.archived_how,
+                      to_char(card_items.due_date, 'YYYY-MM-DD') AS due_date,
+                      to_char(card_items.due_time, 'HH24:MI') AS due_time,
                       (SELECT count(*)
                        FROM calendar_events
-                       WHERE calendar_events.card_id = cards.id) AS "tracked_event_count!"
+                       WHERE calendar_events.card_id = cards.id
+                          OR calendar_events.task_id = cards.task_id) AS "tracked_event_count!"
                FROM cards
-               WHERE id = $1 AND user_id = $2"#,
+               JOIN card_items ON card_items.id = cards.id
+               WHERE cards.id = $1 AND cards.user_id = $2"#,
             card_id,
             user_id,
         )
         .fetch_optional(executor)
         .await?;
         Ok(card_row.map(|card_row| CardWithNotes {
+            completed_at: card_row
+                .completed_at_millis
+                .map(UtcInstant::from_unix_millis),
             card: BoardCard {
                 id: card_row.id,
+                kind: card_row.kind,
+                task_id: card_row.task_id,
+                group_id: card_row.group_id,
+                group_name: card_row.group_name,
+                is_done: false,
                 list_id: card_row.list_id,
                 position: card_row.position,
                 title: card_row.title,
@@ -167,20 +183,34 @@ impl PostgresCardSource {
     ) -> Result<Vec<LinkedTask>, sqlx::Error> {
         sqlx::query_as!(
             LinkedTask,
-            r#"SELECT tasks.id,
-                      tasks.name,
-                      (tasks.completed_at
+            r#"WITH RECURSIVE steps AS (
+                   SELECT tasks.id, tasks.name, tasks.completed_at, tasks.group_id, 0 AS depth,
+                          ARRAY[tasks.position] AS place
+                   FROM cards
+                   JOIN tasks
+                     ON tasks.parent_id = cards.task_id
+                     OR (tasks.group_id = cards.group_id AND tasks.parent_id IS NULL)
+                   WHERE cards.id = $1
+                   UNION ALL
+                   SELECT tasks.id, tasks.name, tasks.completed_at, tasks.group_id, steps.depth + 1,
+                          steps.place || tasks.position
+                   FROM tasks
+                   JOIN steps ON tasks.parent_id = steps.id
+               )
+               SELECT steps.id AS "id!",
+                      steps.name AS "name!",
+                      (steps.completed_at
                        >= coalesce(to_timestamp(uncheck_cutoffs.cutoff_millis / 1000.0),
                                    '-infinity')) IS TRUE AS "is_done!",
                       task_groups.id AS group_id,
-                      task_groups.name AS group_name
-               FROM tasks
-               JOIN task_groups ON task_groups.id = tasks.group_id
+                      task_groups.name AS group_name,
+                      steps.depth AS "depth!"
+               FROM steps
+               JOIN task_groups ON task_groups.id = steps.group_id
                LEFT JOIN unnest($2::uuid[], $3::bigint[])
                     AS uncheck_cutoffs(group_id, cutoff_millis)
-                    ON uncheck_cutoffs.group_id = tasks.group_id
-               WHERE tasks.card_id = $1
-               ORDER BY task_groups.created_at, task_groups.id, tasks.position, tasks.id"#,
+                    ON uncheck_cutoffs.group_id = steps.group_id
+               ORDER BY steps.place"#,
             card_id,
             &uncheck_cutoffs.group_ids,
             &uncheck_cutoffs.cutoff_millis,
@@ -199,7 +229,7 @@ impl PostgresCardSource {
             CardDue,
             r#"SELECT to_char(due_date, 'YYYY-MM-DD') AS due_date,
                       to_char(due_time, 'HH24:MI') AS due_time
-               FROM cards
+               FROM card_items
                WHERE id = $2 AND board_id = $1"#,
             board_id,
             card_id,
@@ -218,10 +248,10 @@ impl PostgresCardSource {
     ) -> Result<(), sqlx::Error> {
         sqlx::query!(
             "UPDATE cards
-             SET title = coalesce($3, title),
+             SET title = CASE WHEN title IS NOT NULL THEN coalesce($3, title) END,
                  notes = coalesce($4, notes),
-                 due_date = $5::text::date,
-                 due_time = $6::text::time,
+                 due_date = CASE WHEN task_id IS NULL THEN $5::text::date END,
+                 due_time = CASE WHEN task_id IS NULL THEN $6::text::time END,
                  updated_at = now()
              WHERE id = $2 AND board_id = $1",
             board_id,
@@ -359,11 +389,12 @@ impl PostgresCardSource {
         sqlx::query_scalar!(
             r#"SELECT EXISTS (
                    SELECT 1
-                   FROM tasks
+                   FROM card_tasks
+                   JOIN tasks ON tasks.id = card_tasks.task_id
                    LEFT JOIN unnest($2::uuid[], $3::bigint[])
                         AS uncheck_cutoffs(group_id, cutoff_millis)
                         ON uncheck_cutoffs.group_id = tasks.group_id
-                   WHERE tasks.card_id = $1
+                   WHERE card_tasks.card_id = $1
                      AND (tasks.completed_at
                           >= coalesce(to_timestamp(uncheck_cutoffs.cutoff_millis / 1000.0),
                                       '-infinity')) IS NOT TRUE
@@ -384,8 +415,13 @@ impl PostgresCardSource {
         sqlx::query_scalar!(
             r#"SELECT EXISTS (
                    SELECT 1
-                   FROM calendar_events
-                   WHERE card_id = $1 AND kind = 'tracked' AND ends_at IS NULL
+                   FROM cards
+                   JOIN calendar_events
+                     ON calendar_events.card_id = cards.id
+                     OR calendar_events.task_id = cards.task_id
+                   WHERE cards.id = $1
+                     AND calendar_events.kind = 'tracked'
+                     AND calendar_events.ends_at IS NULL
                ) AS "is_running!""#,
             card_id,
         )
@@ -501,11 +537,13 @@ impl PostgresCardSource {
     ) -> Result<Vec<ArchivedCard>, sqlx::Error> {
         let archived_rows = sqlx::query!(
             r#"SELECT cards.id,
-                      cards.title,
+                      card_items.kind AS "kind!: CardKind",
+                      card_items.title AS "title!",
                       cards.archived_from_list_name,
                       (extract(epoch FROM cards.archived_at) * 1000)::bigint AS "archived_at_millis!",
                       cards.archived_how AS "archived_how!"
                FROM cards
+               JOIN card_items ON card_items.id = cards.id
                WHERE cards.board_id = $1
                  AND cards.archived_at IS NOT NULL
                  AND ($2::uuid IS NULL
@@ -529,6 +567,7 @@ impl PostgresCardSource {
                     .ok_or_else(|| sqlx::Error::Decode("an unknown archive kind".into()))?;
                 Ok(ArchivedCard {
                     id: archived_row.id,
+                    kind: archived_row.kind,
                     title: archived_row.title,
                     from_list_name: archived_row.archived_from_list_name,
                     archive: CardArchive {
@@ -551,14 +590,18 @@ impl PostgresCardSource {
             "SELECT cards.id AS card_id, cards.user_id
              FROM cards
              JOIN board_lists ON board_lists.id = cards.list_id
+             JOIN card_items ON card_items.id = cards.id
+             LEFT JOIN task_groups ON task_groups.id = card_items.group_id
              WHERE board_lists.archive_after IS NOT NULL
+               AND task_groups.uncheck_rule IS NULL
                AND (cards.last_moved_at AT TIME ZONE 'UTC' + board_lists.archive_after)
                        AT TIME ZONE 'UTC'
                    <= 'epoch'::timestamptz + $1::bigint * interval '1 millisecond'
                AND NOT EXISTS (
                    SELECT 1
                    FROM calendar_events
-                   WHERE calendar_events.card_id = cards.id
+                   WHERE (calendar_events.card_id = cards.id
+                          OR calendar_events.task_id = cards.task_id)
                      AND calendar_events.kind = 'tracked'
                      AND calendar_events.ends_at IS NULL
                )
@@ -582,8 +625,11 @@ impl PostgresCardSource {
                    SELECT 1
                    FROM cards
                    JOIN board_lists ON board_lists.id = cards.list_id
+                   JOIN card_items ON card_items.id = cards.id
+                   LEFT JOIN task_groups ON task_groups.id = card_items.group_id
                    WHERE cards.id = $1
                      AND board_lists.archive_after IS NOT NULL
+                     AND task_groups.uncheck_rule IS NULL
                      AND (cards.last_moved_at AT TIME ZONE 'UTC' + board_lists.archive_after)
                              AT TIME ZONE 'UTC'
                          <= 'epoch'::timestamptz + $2::bigint * interval '1 millisecond'
@@ -823,6 +869,24 @@ pub mod tests {
         assert_eq!(count_from_another_board, None);
     }
 
+    pub async fn make_group_card(
+        db_pool: &PgPool,
+        card_id: Uuid,
+        task_group_id: Uuid,
+    ) -> Vec<Uuid> {
+        sqlx::query("UPDATE cards SET group_id = $2, title = NULL WHERE id = $1")
+            .bind(card_id)
+            .bind(task_group_id)
+            .execute(db_pool)
+            .await
+            .expect("the card should become the group");
+        sqlx::query_scalar("SELECT id FROM tasks WHERE group_id = $1 ORDER BY position")
+            .bind(task_group_id)
+            .fetch_all(db_pool)
+            .await
+            .expect("the group's tasks should be read")
+    }
+
     #[sqlx::test]
     async fn lists_linked_tasks_with_their_group_and_state(db_pool: PgPool) {
         let owner_id = seed_user_id(&db_pool, "owner@example.com").await;
@@ -852,13 +916,7 @@ pub mod tests {
                 .await
                 .expect("the task should be added");
         }
-        let linked_task_ids: Vec<Uuid> =
-            sqlx::query_scalar("UPDATE tasks SET card_id = $1 WHERE group_id = $2 RETURNING id")
-                .bind(card_id)
-                .bind(task_group.id)
-                .fetch_all(&db_pool)
-                .await
-                .expect("tasks should link");
+        let linked_task_ids: Vec<Uuid> = make_group_card(&db_pool, card_id, task_group.id).await;
         let draft_task_id = *linked_task_ids.iter().min().expect("a linked task");
         CompleteTask::new(&db_pool)
             .execute(

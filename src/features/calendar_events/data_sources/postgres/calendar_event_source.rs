@@ -708,9 +708,11 @@ impl PostgresCalendarEventSource {
         sqlx::query_scalar!(
             r#"SELECT EXISTS (
                    SELECT FROM calendar_events
-                   LEFT JOIN tasks ON tasks.id = calendar_events.task_id
                    WHERE calendar_events.ends_at IS NULL
-                     AND (calendar_events.card_id = $1 OR tasks.card_id = $1)
+                     AND (calendar_events.card_id = $1
+                          OR calendar_events.task_id IN (
+                              SELECT card_tasks.task_id FROM card_tasks WHERE card_tasks.card_id = $1
+                          ))
                ) AS "is_card_work_running!""#,
             card_id,
         )
@@ -734,9 +736,9 @@ impl PostgresCalendarEventSource {
                  AND ends_at IS NULL
                  AND (card_id = $2
                       OR task_id IN (
-                          SELECT tasks.id
-                          FROM tasks
-                          WHERE tasks.card_id = $2 AND tasks.group_id = ANY($3)
+                          SELECT card_tasks.task_id
+                          FROM card_tasks
+                          WHERE card_tasks.card_id = $2 AND card_tasks.group_id = ANY($3)
                       ))
                RETURNING id,
                          task_id,
@@ -759,6 +761,29 @@ impl PostgresCalendarEventSource {
                 ends_at: UtcInstant::from_unix_millis(closed_row.ends_at_millis),
             })
             .collect())
+    }
+
+    pub async fn hand_running_to_tasks(
+        &self,
+        executor: impl PgExecutor<'_>,
+        user_id: Uuid,
+        card_ids: &[Uuid],
+    ) -> Result<(), sqlx::Error> {
+        sqlx::query!(
+            "UPDATE calendar_events
+             SET task_id = cards.task_id, card_id = NULL, updated_at = now()
+             FROM cards
+             WHERE cards.id = ANY($2)
+               AND cards.task_id IS NOT NULL
+               AND calendar_events.card_id = cards.id
+               AND calendar_events.user_id = $1
+               AND calendar_events.ends_at IS NULL",
+            user_id,
+            card_ids,
+        )
+        .execute(executor)
+        .await?;
+        Ok(())
     }
 
     pub async fn delete_running(
@@ -841,7 +866,10 @@ impl PostgresCalendarEventSource {
             "UPDATE calendar_events
              SET title = $4, updated_at = now()
              WHERE calendar_events.user_id = $1
-               AND (calendar_events.task_id = $2 OR calendar_events.card_id = $3)",
+               AND (calendar_events.task_id = $2
+                    OR calendar_events.card_id = $3
+                    OR calendar_events.task_id = (SELECT task_id FROM cards WHERE id = $3)
+                    OR calendar_events.card_id = (SELECT id FROM cards WHERE task_id = $2))",
             user_id,
             task_id,
             card_id,

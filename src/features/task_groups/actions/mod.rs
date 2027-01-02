@@ -8,5 +8,7 @@ pub mod hide_task_group;
 pub mod list_task_groups;
 pub mod lock_task_group;
 pub mod lock_task_groups;
+pub mod remove_task_group;
+pub mod rename_task_group;
 pub mod show_task_group;
 pub mod update_task_group;

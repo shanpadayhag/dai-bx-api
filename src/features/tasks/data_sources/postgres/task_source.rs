@@ -3,7 +3,9 @@ use sqlx::PgExecutor;
 use uuid::Uuid;
 
 use crate::core::wall_clock::{WallClockWindow, format_wall_clock_time};
+use crate::features::boards::entities::board::CardKind;
 use crate::features::task_groups::entities::uncheck_cutoffs::UncheckCutoffs;
+use crate::features::tasks::entities::group_import::ReferencedCard;
 use crate::features::tasks::entities::task::{
     ChangedCardTask, CompletedLinkedTask, NewTask, Task, TaskCard, TaskChanges, TaskDue,
     TaskPlanning, TaskPriority, TrackableTask,
@@ -93,13 +95,18 @@ impl PostgresTaskSource {
                       to_char(tasks.plan_window_start, 'HH24:MI') AS plan_window_start_text,
                       to_char(tasks.plan_window_end, 'HH24:MI') AS plan_window_end_text,
                       cards.id AS "card_id?",
-                      cards.title AS "card_title?",
                       cards.board_id AS "card_board_id?",
+                      boards.name AS "card_board_name?",
+                      cards.list_id AS "card_list_id?",
+                      board_lists.name AS "card_list_name?",
                       (SELECT count(*)
                        FROM calendar_events
-                       WHERE calendar_events.task_id = tasks.id) AS "tracked_event_count!"
+                       WHERE calendar_events.task_id = tasks.id
+                          OR calendar_events.card_id = cards.id) AS "tracked_event_count!"
                FROM tasks
-               LEFT JOIN cards ON cards.id = tasks.card_id
+               LEFT JOIN cards ON cards.task_id = tasks.id
+               LEFT JOIN boards ON boards.id = cards.board_id
+               LEFT JOIN board_lists ON board_lists.id = cards.list_id
                WHERE tasks.group_id = $1
                ORDER BY tasks.parent_id NULLS FIRST, tasks.position, tasks.id"#,
             task_group_id,
@@ -114,21 +121,26 @@ impl PostgresTaskSource {
                     id: task_row.id,
                     parent_id: task_row.parent_id,
                     position: task_row.position,
-                    name: task_row.name,
                     is_done: task_row.is_done,
                     estimate_minutes: task_row.estimate_minutes,
                     card: match (
                         task_row.card_id,
-                        task_row.card_title,
                         task_row.card_board_id,
+                        task_row.card_board_name,
                     ) {
-                        (Some(card_id), Some(card_title), Some(card_board_id)) => Some(TaskCard {
-                            id: card_id,
-                            title: card_title,
-                            board_id: card_board_id,
-                        }),
+                        (Some(card_id), Some(card_board_id), Some(card_board_name)) => {
+                            Some(TaskCard {
+                                id: card_id,
+                                title: task_row.name.clone(),
+                                board_id: card_board_id,
+                                board_name: card_board_name,
+                                list_id: task_row.card_list_id,
+                                list_name: task_row.card_list_name,
+                            })
+                        }
                         _ => None,
                     },
+                    name: task_row.name,
                     tracked_event_count: task_row.tracked_event_count,
                     planning: TaskPlanningColumns {
                         priority: task_row.priority,
@@ -143,14 +155,20 @@ impl PostgresTaskSource {
             .collect()
     }
 
-    pub async fn find_owned_card_ids(
+    pub async fn list_referenced_cards(
         &self,
         executor: impl PgExecutor<'_>,
         user_id: Uuid,
         card_ids: &[Uuid],
-    ) -> Result<Vec<Uuid>, sqlx::Error> {
-        sqlx::query_scalar!(
-            "SELECT id FROM cards WHERE user_id = $1 AND id = ANY($2)",
+    ) -> Result<Vec<ReferencedCard>, sqlx::Error> {
+        sqlx::query_as!(
+            ReferencedCard,
+            r#"SELECT id AS "id!",
+                      board_id AS "board_id!",
+                      title AS "title!",
+                      kind AS "kind!: CardKind"
+               FROM card_items
+               WHERE user_id = $1 AND id = ANY($2)"#,
             user_id,
             card_ids,
         )
@@ -183,7 +201,12 @@ impl PostgresTaskSource {
         sqlx::query_as!(
             TrackableTask,
             r#"SELECT tasks.name AS "name!",
-                      tasks.card_id,
+                      ARRAY(
+                          SELECT card_tasks.card_id
+                          FROM card_tasks
+                          WHERE card_tasks.task_id = tasks.id
+                          ORDER BY card_tasks.board_id, card_tasks.card_id
+                      ) AS "card_ids!",
                       tasks.parent_id IS NULL AS "is_top_level!",
                       (tasks.completed_at >= coalesce(to_timestamp(uncheck_cutoffs.cutoff_millis / 1000.0), '-infinity')) IS TRUE AS "is_done!"
                FROM tasks
@@ -197,6 +220,19 @@ impl PostgresTaskSource {
             &uncheck_cutoffs.cutoff_millis,
         )
         .fetch_optional(executor)
+        .await
+    }
+
+    pub async fn is_on_a_board(
+        &self,
+        executor: impl PgExecutor<'_>,
+        task_id: Uuid,
+    ) -> Result<bool, sqlx::Error> {
+        sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT FROM cards WHERE task_id = $1) AS "is_on_a_board!""#,
+            task_id,
+        )
+        .fetch_one(executor)
         .await
     }
 
@@ -247,15 +283,14 @@ impl PostgresTaskSource {
         new_task: &NewTask,
     ) -> Result<(), sqlx::Error> {
         sqlx::query!(
-            "INSERT INTO tasks (id, user_id, group_id, parent_id, position, name, card_id)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            "INSERT INTO tasks (id, user_id, group_id, parent_id, position, name)
+             VALUES ($1, $2, $3, $4, $5, $6)",
             new_task.id,
             new_task.user_id,
             new_task.group_id,
             new_task.parent_id,
             new_task.position,
             new_task.name,
-            new_task.card_id,
         )
         .execute(executor)
         .await?;
@@ -286,11 +321,12 @@ impl PostgresTaskSource {
                  WHERE id IN (SELECT id FROM task_subtree)
                    AND (completed_at >= coalesce(to_timestamp($3::bigint / 1000.0), '-infinity'))
                        IS NOT TRUE
-                 RETURNING id, card_id, name
+                 RETURNING id, name
              )
-             SELECT id AS task_id, card_id AS "card_id!", name
+             SELECT card_tasks.card_id AS "card_id!", completed_tasks.name
              FROM completed_tasks
-             WHERE card_id IS NOT NULL"#,
+             JOIN card_tasks ON card_tasks.task_id = completed_tasks.id
+             ORDER BY card_tasks.board_id, card_tasks.card_id"#,
             task_id,
             task_group_id,
             uncheck_cutoff_millis,
@@ -309,7 +345,7 @@ impl PostgresTaskSource {
         sqlx::query_as!(
             ChangedCardTask,
             r#"WITH RECURSIVE open_tasks AS (
-                 SELECT tasks.id, tasks.parent_id, tasks.card_id
+                 SELECT tasks.id, tasks.parent_id
                  FROM tasks
                  LEFT JOIN unnest($3::uuid[], $4::bigint[])
                       AS uncheck_cutoffs(group_id, cutoff_millis)
@@ -319,18 +355,23 @@ impl PostgresTaskSource {
                         >= coalesce(to_timestamp(uncheck_cutoffs.cutoff_millis / 1000.0),
                                     '-infinity')) IS NOT TRUE
              ),
-             card_tasks AS (
-                 SELECT id FROM open_tasks WHERE card_id = $1
+             completing_tasks AS (
+                 SELECT open_tasks.id
+                 FROM open_tasks
+                 JOIN card_tasks ON card_tasks.task_id = open_tasks.id
+                 WHERE card_tasks.card_id = $1
                  UNION
                  SELECT open_tasks.id
                  FROM open_tasks
-                 JOIN card_tasks ON open_tasks.parent_id = card_tasks.id
+                 JOIN completing_tasks ON open_tasks.parent_id = completing_tasks.id
              )
              UPDATE tasks
              SET completed_at = now(), updated_at = now()
-             WHERE id IN (SELECT id FROM card_tasks)
+             WHERE id IN (SELECT id FROM completing_tasks)
              RETURNING id,
-                       (card_id IS NOT DISTINCT FROM $1) AS "is_linked!",
+                       id IN (
+                           SELECT card_tasks.task_id FROM card_tasks WHERE card_tasks.card_id = $1
+                       ) AS "is_linked!",
                        (parent_id IS NOT NULL) AS "is_subtask!""#,
             card_id,
             locked_group_ids,
@@ -376,7 +417,9 @@ impl PostgresTaskSource {
                AND completed_at IS NOT NULL
                AND id NOT IN (SELECT id FROM kept_tasks)
              RETURNING id,
-                       (card_id IS NOT DISTINCT FROM $1) AS "is_linked!",
+                       id IN (
+                           SELECT card_tasks.task_id FROM card_tasks WHERE card_tasks.card_id = $1
+                       ) AS "is_linked!",
                        (parent_id IS NOT NULL) AS "is_subtask!""#,
             card_id,
             task_ids,
@@ -405,14 +448,11 @@ impl PostgresTaskSource {
             .iter()
             .map(|new_task| new_task.name.as_str())
             .collect();
-        let card_ids: Vec<Option<Uuid>> =
-            new_tasks.iter().map(|new_task| new_task.card_id).collect();
         sqlx::query!(
-            r#"INSERT INTO tasks (id, user_id, group_id, parent_id, position, name, card_id)
-               SELECT new_task.id, $1, $2, new_task.parent_id, new_task.position, new_task.name,
-                      new_task.card_id
-               FROM UNNEST($3::uuid[], $4::uuid[], $5::integer[], $6::text[], $7::uuid[])
-                    WITH ORDINALITY AS new_task (id, parent_id, position, name, card_id, insert_order)
+            r#"INSERT INTO tasks (id, user_id, group_id, parent_id, position, name)
+               SELECT new_task.id, $1, $2, new_task.parent_id, new_task.position, new_task.name
+               FROM UNNEST($3::uuid[], $4::uuid[], $5::integer[], $6::text[])
+                    WITH ORDINALITY AS new_task (id, parent_id, position, name, insert_order)
                ORDER BY new_task.insert_order"#,
             user_id,
             task_group_id,
@@ -420,7 +460,6 @@ impl PostgresTaskSource {
             &parent_task_ids as &[Option<Uuid>],
             &positions,
             &task_names as &[&str],
-            &card_ids as &[Option<Uuid>],
         )
         .execute(executor)
         .await?;
@@ -722,7 +761,7 @@ pub mod tests {
     use sqlx::PgPool;
 
     use super::*;
-    use crate::features::task_groups::entities::task_group::TaskGroup;
+    use crate::features::task_groups::entities::task_group::TaskGroupDetails;
 
     use crate::features::task_groups::actions::create_task_group::CreateTaskGroup;
     use crate::features::users::actions::create_user::CreateUser;
@@ -743,7 +782,7 @@ pub mod tests {
             .id
     }
 
-    pub async fn seed_task_group(db_pool: &PgPool, user_id: Uuid) -> TaskGroup {
+    pub async fn seed_task_group(db_pool: &PgPool, user_id: Uuid) -> TaskGroupDetails {
         CreateTaskGroup::new()
             .execute(db_pool, user_id, "Today")
             .await
@@ -768,7 +807,6 @@ pub mod tests {
             parent_id: parent_task_id,
             position: next_position,
             name: String::from("A task"),
-            card_id: None,
         };
         task_source
             .insert(db_pool, &new_task)

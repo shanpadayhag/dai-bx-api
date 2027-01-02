@@ -20,6 +20,7 @@ impl From<TaskError> for TrackingError {
         match task_error {
             TaskError::Invalid(invalid_message) => TrackingError::Invalid(invalid_message),
             TaskError::InvalidAt { message, .. } => TrackingError::Invalid(message),
+            TaskError::Conflict(conflict_message) => TrackingError::Invalid(conflict_message),
             TaskError::NotFound => TrackingError::NotFound,
             TaskError::Database(database_error) => TrackingError::Database(database_error),
         }

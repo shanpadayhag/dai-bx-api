@@ -1,0 +1,73 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT cards.user_id AS \"user_id!\",\n                      cards.title AS \"title!\",\n                      cards.task_id,\n                      coalesce(left_lists.stops_clock_on_leave, false) AS \"stops_clock_on_leave!\",\n                      entered_lists.on_enter AS \"on_enter?\"\n               FROM card_items AS cards\n               LEFT JOIN board_lists AS left_lists ON left_lists.id = $2\n               LEFT JOIN board_lists AS entered_lists ON entered_lists.id = $3\n               WHERE cards.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "card_items",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "card_items",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "task_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "card_items",
+            "name": "task_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "stops_clock_on_leave!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "on_enter?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "board_lists",
+            "name": "on_enter"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      null,
+      true
+    ]
+  },
+  "hash": "6fe3a9528daeacdd74d8d2d7d7ce5c800fa24ac11480bf37be2f85add642ce66"
+}

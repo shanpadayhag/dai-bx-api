@@ -1,5 +1,6 @@
 use serde::Serialize;
 
+use crate::features::boards::entities::board::CardKind;
 use crate::features::cards::entities::card_archive::{
     ArchiveHow, ArchivedCard, ArchivedCardsPage, CardArchive,
 };
@@ -54,6 +55,7 @@ pub struct CardHistoryResponse {
 #[serde(rename_all = "camelCase")]
 pub struct ArchivedCardResponse {
     pub id: String,
+    pub kind: CardKind,
     pub title: String,
     pub from_list_name: Option<String>,
     pub archived_at: String,
@@ -152,6 +154,7 @@ impl From<ArchivedCard> for ArchivedCardResponse {
     fn from(archived_card: ArchivedCard) -> Self {
         Self {
             id: archived_card.id.to_string(),
+            kind: archived_card.kind,
             title: archived_card.title,
             from_list_name: archived_card.from_list_name,
             archived_at: archived_card.archive.archived_at.to_iso_text(),

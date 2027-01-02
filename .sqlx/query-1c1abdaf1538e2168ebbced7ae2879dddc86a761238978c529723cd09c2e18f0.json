@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                   SELECT FROM calendar_events\n                   WHERE calendar_events.ends_at IS NULL\n                     AND (calendar_events.card_id = $1\n                          OR calendar_events.task_id IN (\n                              SELECT card_tasks.task_id FROM card_tasks WHERE card_tasks.card_id = $1\n                          ))\n               ) AS \"is_card_work_running!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "is_card_work_running!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1c1abdaf1538e2168ebbced7ae2879dddc86a761238978c529723cd09c2e18f0"
+}

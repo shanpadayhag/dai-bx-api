@@ -1,5 +1,6 @@
 use uuid::Uuid;
 
+use crate::core::utc_instant::UtcInstant;
 use crate::features::boards::entities::board::{BoardCard, BoardPropertyKind, CardValueContent};
 use crate::features::card_schedules::entities::card_schedule::CardSchedule;
 use crate::features::cards::entities::card_archive::CardArchive;
@@ -29,11 +30,13 @@ pub struct LinkedTask {
     pub is_done: bool,
     pub group_id: Uuid,
     pub group_name: String,
+    pub depth: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CardWithNotes {
     pub card: BoardCard,
+    pub completed_at: Option<UtcInstant>,
     pub notes: String,
     pub tracked_event_count: i64,
     pub archive: Option<CardArchive>,

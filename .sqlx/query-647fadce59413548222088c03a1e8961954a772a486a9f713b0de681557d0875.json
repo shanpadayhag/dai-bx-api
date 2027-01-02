@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE task_subtree AS (\n                 SELECT id\n                 FROM tasks\n                 WHERE id = $1 AND group_id = $2\n                 UNION ALL\n                 SELECT tasks.id\n                 FROM tasks\n                 JOIN task_subtree ON tasks.parent_id = task_subtree.id\n             ),\n             completed_tasks AS (\n                 UPDATE tasks\n                 SET completed_at = now(), updated_at = now()\n                 WHERE id IN (SELECT id FROM task_subtree)\n                   AND (completed_at >= coalesce(to_timestamp($3::bigint / 1000.0), '-infinity'))\n                       IS NOT TRUE\n                 RETURNING id, name\n             )\n             SELECT card_tasks.card_id AS \"card_id!\", completed_tasks.name\n             FROM completed_tasks\n             JOIN card_tasks ON card_tasks.task_id = completed_tasks.id\n             ORDER BY card_tasks.board_id, card_tasks.card_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "card_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "card_tasks",
+            "name": "card_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tasks",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "647fadce59413548222088c03a1e8961954a772a486a9f713b0de681557d0875"
+}

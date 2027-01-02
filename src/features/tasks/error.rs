@@ -10,6 +10,8 @@ pub enum TaskError {
     Invalid(String),
     #[error("{message} at {path}")]
     InvalidAt { message: String, path: String },
+    #[error("{0}")]
+    Conflict(String),
     #[error("not found")]
     NotFound,
     #[error(transparent)]
@@ -31,6 +33,7 @@ impl From<TaskError> for AppError {
         match task_error {
             TaskError::Invalid(invalid_message) => AppError::Validation(invalid_message),
             TaskError::InvalidAt { message, path } => AppError::ValidationAt { message, path },
+            TaskError::Conflict(conflict_message) => AppError::Conflict(conflict_message),
             TaskError::NotFound => AppError::NotFound,
             TaskError::Database(database_error) => AppError::Internal(database_error.into()),
         }
@@ -40,9 +43,8 @@ impl From<TaskError> for AppError {
 impl From<CardError> for TaskError {
     fn from(card_error: CardError) -> Self {
         match card_error {
-            CardError::Invalid(invalid_message) | CardError::Conflict(invalid_message) => {
-                TaskError::Invalid(invalid_message)
-            }
+            CardError::Invalid(invalid_message) => TaskError::Invalid(invalid_message),
+            CardError::Conflict(conflict_message) => TaskError::Conflict(conflict_message),
             CardError::NotFound => TaskError::NotFound,
             CardError::Database(database_error) => TaskError::Database(database_error),
         }

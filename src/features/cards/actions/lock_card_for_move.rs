@@ -2,15 +2,15 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::features::boards::actions::lock_board::LockBoard;
+use crate::features::cards::actions::lock_card_item::LockCardItem;
 use crate::features::cards::data_sources::postgres::card_crossing_source::PostgresCardCrossingSource;
 use crate::features::cards::entities::card_crossing::LockedCard;
 use crate::features::cards::error::CardError;
-use crate::features::task_groups::actions::lock_task_groups::LockTaskGroups;
 
 #[derive(Default)]
 pub struct LockCardForMove {
     lock_board: LockBoard,
-    lock_task_groups: LockTaskGroups,
+    lock_card_item: LockCardItem,
     postgres_card_crossing_source: PostgresCardCrossingSource,
 }
 
@@ -18,7 +18,7 @@ impl LockCardForMove {
     pub fn new() -> Self {
         Self {
             lock_board: LockBoard::new(),
-            lock_task_groups: LockTaskGroups::new(),
+            lock_card_item: LockCardItem::new(),
             postgres_card_crossing_source: PostgresCardCrossingSource,
         }
     }
@@ -34,22 +34,29 @@ impl LockCardForMove {
             .find_lock_scope(&mut *connection, user_id, card_id)
             .await?
             .ok_or(CardError::NotFound)?;
-        let locked_group_ids = if card_lock_scope.has_automations {
-            Some(
-                self.lock_task_groups
-                    .execute(&mut *connection, user_id, &card_lock_scope.linked_group_ids)
-                    .await?,
-            )
-        } else {
-            None
-        };
+        if card_lock_scope.has_automations {
+            let locked_card_item = self
+                .lock_card_item
+                .execute(&mut *connection, user_id, card_id)
+                .await?;
+            return Ok(LockedCard {
+                locked_group_ids: Some(
+                    locked_card_item
+                        .subject
+                        .task_group_id()
+                        .into_iter()
+                        .collect(),
+                ),
+                board_summary: locked_card_item.board_summary,
+            });
+        }
         let board_summary = self
             .lock_board
             .execute(&mut *connection, user_id, card_lock_scope.board_id)
             .await?;
         Ok(LockedCard {
             board_summary,
-            locked_group_ids,
+            locked_group_ids: None,
         })
     }
 }
@@ -64,7 +71,7 @@ mod tests {
     use crate::features::board_lists::actions::update_board_list::UpdateBoardList;
     use crate::features::board_lists::entities::board_list::ListChanges;
     use crate::features::cards::data_sources::postgres::card_source::tests::{
-        seed_board_with_lists, seed_card, seed_user_id,
+        make_group_card, seed_board_with_lists, seed_card, seed_user_id,
     };
     use crate::features::task_groups::actions::create_task_group::CreateTaskGroup;
     use crate::features::tasks::actions::add_task::AddTask;
@@ -85,14 +92,7 @@ mod tests {
             )
             .await
             .expect("the task should be added");
-        sqlx::query!(
-            "UPDATE tasks SET card_id = $2 WHERE group_id = $1",
-            task_group.id,
-            card_id,
-        )
-        .execute(db_pool)
-        .await
-        .expect("the task should be linked");
+        make_group_card(db_pool, card_id, task_group.id).await;
         task_group.id
     }
 

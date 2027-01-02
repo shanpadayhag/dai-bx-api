@@ -1,4 +1,5 @@
 pub mod add_task;
+pub mod add_task_in_transaction;
 pub mod complete_card_tasks;
 pub mod complete_task;
 pub mod complete_task_in_transaction;
@@ -8,6 +9,9 @@ pub mod find_trackable_task;
 pub mod import_group;
 pub mod lock_group_of_task;
 pub mod move_task;
+pub mod preview_group_import;
+pub mod remove_task;
 pub mod reopen_card_tasks;
 pub mod reopen_task;
+pub mod save_card_task_changes;
 pub mod update_task;

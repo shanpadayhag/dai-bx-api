@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use crate::core::idle_length::IdleLength;
 use crate::features::boards::entities::board::{
-    BoardCard, BoardList, BoardProperty, BoardPropertyKind, BoardSummary, CardValue,
+    BoardCard, BoardList, BoardProperty, BoardPropertyKind, BoardSummary, CardKind, CardValue,
     CardValueContent, NewBoard, PropertyOption,
 };
 use crate::features::boards::entities::list_entry_automation::ListEntryAutomation;
@@ -156,31 +156,43 @@ impl PostgresBoardSource {
         uncheck_cutoffs: &UncheckCutoffs,
     ) -> Result<Vec<BoardCard>, sqlx::Error> {
         let card_rows = sqlx::query!(
-            r#"SELECT cards.id,
+            r#"WITH group_cutoffs AS (
+                   SELECT group_id,
+                          to_timestamp(cutoff_millis / 1000.0) AS cutoff_at
+                   FROM unnest($2::uuid[], $3::bigint[]) AS uncheck_cutoffs(group_id, cutoff_millis)
+               ),
+               step_counts AS (
+                   SELECT cards.id AS card_id,
+                          count(*) AS step_count,
+                          count(*) FILTER (
+                              WHERE steps.completed_at >= coalesce(group_cutoffs.cutoff_at, '-infinity')
+                          ) AS done_step_count
+                   FROM cards
+                   JOIN tasks AS steps
+                     ON steps.parent_id = cards.task_id
+                     OR (steps.group_id = cards.group_id AND steps.parent_id IS NULL)
+                   LEFT JOIN group_cutoffs ON group_cutoffs.group_id = steps.group_id
+                   WHERE cards.board_id = $1
+                   GROUP BY cards.id
+               )
+               SELECT cards.id,
                       cards.list_id AS "list_id!",
                       cards.position AS "position!",
-                      cards.title,
-                      to_char(cards.due_date, 'YYYY-MM-DD') AS due_date,
-                      to_char(cards.due_time, 'HH24:MI') AS due_time,
-                      coalesce(card_task_counts.linked_task_count, 0) AS "linked_task_count!",
-                      coalesce(card_task_counts.done_linked_task_count, 0) AS "done_linked_task_count!"
+                      card_items.kind AS "kind!: CardKind",
+                      card_items.task_id,
+                      card_items.group_id,
+                      card_items.group_name,
+                      card_items.title AS "title!",
+                      to_char(card_items.due_date, 'YYYY-MM-DD') AS due_date,
+                      to_char(card_items.due_time, 'HH24:MI') AS due_time,
+                      (card_items.completed_at >= coalesce(group_cutoffs.cutoff_at, '-infinity'))
+                          IS TRUE AS "is_task_done!",
+                      coalesce(step_counts.step_count, 0) AS "step_count!",
+                      coalesce(step_counts.done_step_count, 0) AS "done_step_count!"
                FROM cards
-               LEFT JOIN (
-                   SELECT tasks.card_id,
-                          count(*) AS linked_task_count,
-                          count(*) FILTER (
-                              WHERE (tasks.completed_at
-                                     >= coalesce(to_timestamp(uncheck_cutoffs.cutoff_millis / 1000.0),
-                                                 '-infinity')) IS TRUE
-                          ) AS done_linked_task_count
-                   FROM tasks
-                   JOIN cards AS linked_cards ON linked_cards.id = tasks.card_id
-                   LEFT JOIN unnest($2::uuid[], $3::bigint[])
-                        AS uncheck_cutoffs(group_id, cutoff_millis)
-                        ON uncheck_cutoffs.group_id = tasks.group_id
-                   WHERE linked_cards.board_id = $1
-                   GROUP BY tasks.card_id
-               ) AS card_task_counts ON card_task_counts.card_id = cards.id
+               JOIN card_items ON card_items.id = cards.id
+               LEFT JOIN group_cutoffs ON group_cutoffs.group_id = card_items.group_id
+               LEFT JOIN step_counts ON step_counts.card_id = cards.id
                WHERE cards.board_id = $1 AND cards.archived_at IS NULL
                ORDER BY cards.list_id, cards.position"#,
             board_id,
@@ -193,14 +205,23 @@ impl PostgresBoardSource {
             .into_iter()
             .map(|card_row| BoardCard {
                 id: card_row.id,
+                kind: card_row.kind,
+                task_id: card_row.task_id,
+                group_id: card_row.group_id,
+                group_name: card_row.group_name,
+                is_done: card_row.kind.is_done(
+                    card_row.is_task_done,
+                    card_row.step_count,
+                    card_row.done_step_count,
+                ),
                 list_id: Some(card_row.list_id),
                 position: Some(card_row.position),
                 title: card_row.title,
                 due_date: card_row.due_date,
                 due_time: card_row.due_time,
                 values: Vec::new(),
-                linked_task_count: card_row.linked_task_count,
-                done_linked_task_count: card_row.done_linked_task_count,
+                linked_task_count: card_row.step_count,
+                done_linked_task_count: card_row.done_step_count,
                 next_move: None,
             })
             .collect())

@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT cards.board_id,\n                      EXISTS (\n                          SELECT FROM board_lists\n                          WHERE board_lists.board_id = cards.board_id\n                            AND (board_lists.on_enter IS NOT NULL\n                                 OR board_lists.stops_clock_on_leave)\n                      ) AS \"has_automations!\"\n               FROM cards\n               WHERE cards.id = $1 AND cards.user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "board_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "board_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "has_automations!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "e283c155c3dec57b0f845fd79487b42700f6edb7cc85b008a7da2ddcf5d12ecc"
+}

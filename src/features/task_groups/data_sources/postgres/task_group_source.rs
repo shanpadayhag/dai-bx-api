@@ -8,7 +8,7 @@ use crate::core::utc_instant::UtcInstant;
 use crate::features::task_groups::entities::group_rules::{GroupRules, GroupRulesListing};
 use crate::features::task_groups::entities::group_timetable::{ShowRule, ShowWindow, UncheckRule};
 use crate::features::task_groups::entities::task_group::{
-    NewTaskGroup, TaskGroup, TaskGroupDetails,
+    GroupCard, NewTaskGroup, TaskGroup, TaskGroupDetails,
 };
 use crate::features::task_groups::entities::uncheck_cutoffs::UncheckCutoffs;
 
@@ -199,14 +199,23 @@ impl PostgresTaskGroupSource {
         only_task_group_id: Option<Uuid>,
         uncheck_cutoffs: &UncheckCutoffs,
     ) -> Result<Vec<TaskGroup>, sqlx::Error> {
-        sqlx::query_as!(
-            TaskGroup,
+        let group_rows = sqlx::query!(
             r#"SELECT task_groups.id,
                       task_groups.name,
                       task_groups.hidden_at IS NOT NULL AS "is_hidden!",
                       coalesce(group_task_counts.open_task_count, 0) AS "open_task_count!",
-                      coalesce(group_task_counts.task_count, 0) AS "task_count!"
+                      coalesce(group_task_counts.task_count, 0) AS "task_count!",
+                      cards.id AS "card_id?",
+                      cards.board_id AS "card_board_id?",
+                      boards.name AS "card_board_name?",
+                      cards.list_id AS card_list_id,
+                      board_lists.name AS "card_list_name?",
+                      to_char(cards.due_date, 'YYYY-MM-DD') AS card_due_date,
+                      to_char(cards.due_time, 'HH24:MI') AS card_due_time
                FROM task_groups
+               LEFT JOIN cards ON cards.group_id = task_groups.id
+               LEFT JOIN boards ON boards.id = cards.board_id
+               LEFT JOIN board_lists ON board_lists.id = cards.list_id
                LEFT JOIN (
                    SELECT tasks.group_id,
                           count(*) FILTER (
@@ -224,7 +233,7 @@ impl PostgresTaskGroupSource {
                    GROUP BY tasks.group_id
                ) AS group_task_counts ON group_task_counts.group_id = task_groups.id
                WHERE task_groups.user_id = $1
-                 AND ($2::uuid IS NULL OR task_groups.id = $2)
+                 AND (task_groups.id = $2 OR ($2::uuid IS NULL AND cards.archived_at IS NULL))
                ORDER BY task_groups.created_at DESC, task_groups.id DESC"#,
             user_id,
             only_task_group_id,
@@ -232,7 +241,33 @@ impl PostgresTaskGroupSource {
             &uncheck_cutoffs.cutoff_millis,
         )
         .fetch_all(executor)
-        .await
+        .await?;
+        Ok(group_rows
+            .into_iter()
+            .map(|group_row| TaskGroup {
+                id: group_row.id,
+                name: group_row.name,
+                is_hidden: group_row.is_hidden,
+                open_task_count: group_row.open_task_count,
+                task_count: group_row.task_count,
+                card: match (
+                    group_row.card_id,
+                    group_row.card_board_id,
+                    group_row.card_board_name,
+                ) {
+                    (Some(card_id), Some(board_id), Some(board_name)) => Some(GroupCard {
+                        id: card_id,
+                        board_id,
+                        board_name,
+                        list_id: group_row.card_list_id,
+                        list_name: group_row.card_list_name,
+                        due_date: group_row.card_due_date,
+                        due_time: group_row.card_due_time,
+                    }),
+                    _ => None,
+                },
+            })
+            .collect())
     }
 
     pub async fn find_details(
@@ -286,17 +321,16 @@ impl PostgresTaskGroupSource {
         &self,
         executor: impl PgExecutor<'_>,
         new_task_group: &NewTaskGroup,
-    ) -> Result<TaskGroup, sqlx::Error> {
+    ) -> Result<TaskGroupDetails, sqlx::Error> {
         let rule_columns = GroupRuleColumns::from(&new_task_group.rules);
         sqlx::query_as!(
-            TaskGroup,
+            TaskGroupDetails,
             r#"INSERT INTO task_groups
                    (id, user_id, name, show_rule, show_start_date, show_window_start,
                     show_window_end, uncheck_rule, uncheck_start_date, uncheck_time)
                VALUES ($1, $2, $3, $4, $5::text::date, $6::text::time, $7::text::time, $8,
                        $9::text::date, $10::text::time)
-               RETURNING id, name, hidden_at IS NOT NULL AS "is_hidden!",
-                         0::bigint AS "open_task_count!", 0::bigint AS "task_count!""#,
+               RETURNING id, name"#,
             new_task_group.id,
             new_task_group.user_id,
             new_task_group.name,
@@ -347,6 +381,24 @@ impl PostgresTaskGroupSource {
         .execute(executor)
         .await?;
         Ok(update_outcome.rows_affected() == 1)
+    }
+
+    pub async fn rename(
+        &self,
+        executor: impl PgExecutor<'_>,
+        user_id: Uuid,
+        task_group_id: Uuid,
+        task_group_name: &str,
+    ) -> Result<(), sqlx::Error> {
+        sqlx::query!(
+            "UPDATE task_groups SET name = $3, updated_at = now() WHERE id = $1 AND user_id = $2",
+            task_group_id,
+            user_id,
+            task_group_name,
+        )
+        .execute(executor)
+        .await?;
+        Ok(())
     }
 
     pub async fn set_hidden_at(
@@ -415,7 +467,7 @@ pub mod tests {
             .id
     }
 
-    pub async fn seed_task_group(db_pool: &PgPool, user_id: Uuid, name: &str) -> TaskGroup {
+    pub async fn seed_task_group(db_pool: &PgPool, user_id: Uuid, name: &str) -> TaskGroupDetails {
         PostgresTaskGroupSource
             .insert(
                 db_pool,
@@ -473,7 +525,7 @@ pub mod tests {
     async fn counts_open_and_all_tasks_at_every_depth(db_pool: PgPool) {
         let owner_id = seed_user_id(&db_pool, "owner@example.com").await;
         let busy_group = seed_task_group(&db_pool, owner_id, "Busy").await;
-        let empty_group = seed_task_group(&db_pool, owner_id, "Empty").await;
+        seed_task_group(&db_pool, owner_id, "Empty").await;
         let parent_task_id = seed_task(&db_pool, owner_id, busy_group.id, "Parent", None).await;
         let child_task_id = seed_task(
             &db_pool,
@@ -512,7 +564,6 @@ pub mod tests {
             listed_counts,
             vec![(String::from("Empty"), 0, 0), (String::from("Busy"), 2, 4),]
         );
-        assert_eq!(empty_group.task_count, 0);
     }
 
     fn weekend_rules() -> GroupRules {
@@ -586,6 +637,7 @@ pub mod tests {
         let later_cutoff = UncheckCutoffs {
             group_ids: vec![weekend_group.id],
             cutoff_millis: vec![UtcInstant::now().unix_millis() + 60_000],
+            next_unchecks: Vec::new(),
         };
 
         let listed_counts: Vec<(String, i64)> = PostgresTaskGroupSource

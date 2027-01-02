@@ -181,8 +181,8 @@ async fn names_the_problem_and_where_it_is(db_pool: PgPool) {
             "tasks[0].name",
         ),
         (
-            json!({ "name": "a".repeat(201), "tasks": [] }),
-            "a group name is 1 to 200 characters",
+            json!({ "name": "a".repeat(501), "tasks": [] }),
+            "a group name is 1 to 500 characters",
             "name",
         ),
         (

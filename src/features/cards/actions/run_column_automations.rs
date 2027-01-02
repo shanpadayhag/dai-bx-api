@@ -10,19 +10,23 @@ use crate::features::activity::entities::activity_entry::{
 use crate::features::boards::entities::list_entry_automation::ListEntryAutomation;
 use crate::features::calendar_events::actions::close_card_work::CloseCardWork;
 use crate::features::calendar_events::actions::open_card_work::OpenCardWork;
-use crate::features::calendar_events::entities::calendar_event::StoppedEvent;
+use crate::features::calendar_events::entities::calendar_event::{
+    StoppedEvent, TrackedSubject as EventSubject,
+};
 use crate::features::cards::data_sources::postgres::card_crossing_source::PostgresCardCrossingSource;
-use crate::features::cards::entities::card_crossing::CardCrossing;
+use crate::features::cards::entities::card_crossing::{CardCrossing, CrossedLists};
 use crate::features::cards::entities::card_move::AutomationScope;
 use crate::features::cards::entities::move_effects::MoveEffects;
 use crate::features::cards::error::CardError;
 use crate::features::tasks::actions::complete_card_tasks::CompleteCardTasks;
+use crate::features::tasks::actions::find_trackable_task::FindTrackableTask;
 
 #[derive(Default)]
 pub struct RunColumnAutomations {
     close_card_work: CloseCardWork,
     open_card_work: OpenCardWork,
     complete_card_tasks: CompleteCardTasks,
+    find_trackable_task: FindTrackableTask,
     record_activity: RecordActivity,
     postgres_card_crossing_source: PostgresCardCrossingSource,
 }
@@ -33,6 +37,7 @@ impl RunColumnAutomations {
             close_card_work: CloseCardWork::new(),
             open_card_work: OpenCardWork::new(),
             complete_card_tasks: CompleteCardTasks::new(),
+            find_trackable_task: FindTrackableTask::new(),
             record_activity: RecordActivity::new(),
             postgres_card_crossing_source: PostgresCardCrossingSource,
         }
@@ -89,7 +94,8 @@ impl RunColumnAutomations {
                         &mut *connection,
                         user_id,
                         card_id,
-                        crossed_lists.card_title,
+                        &crossed_lists,
+                        request_time_zone,
                         now,
                     )
                     .await?;
@@ -182,12 +188,40 @@ impl RunColumnAutomations {
         connection: &mut PgConnection,
         user_id: Uuid,
         card_id: Uuid,
-        card_title: String,
+        crossed_lists: &CrossedLists,
+        request_time_zone: &RequestTimeZone,
         now: UtcInstant,
     ) -> Result<Option<Uuid>, CardError> {
+        let (event_subject, activity_subject, activity_kind) = match crossed_lists.task_id {
+            None => (
+                EventSubject::Card(card_id),
+                ActivitySubject::Card(card_id),
+                TrackedSubject::Card,
+            ),
+            Some(task_id) => {
+                let trackable_task = self
+                    .find_trackable_task
+                    .execute(&mut *connection, user_id, task_id, request_time_zone, now)
+                    .await?;
+                if !trackable_task.can_start() {
+                    return Ok(None);
+                }
+                (
+                    EventSubject::Task(task_id),
+                    ActivitySubject::Task(task_id),
+                    TrackedSubject::Task,
+                )
+            }
+        };
         let started_event_id = self
             .open_card_work
-            .execute(&mut *connection, user_id, card_id, card_title)
+            .execute(
+                &mut *connection,
+                user_id,
+                card_id,
+                event_subject,
+                crossed_lists.card_title.clone(),
+            )
             .await?;
         if let Some(started_event_id) = started_event_id {
             self.record_activity
@@ -196,9 +230,9 @@ impl RunColumnAutomations {
                     NewActivityEntry {
                         user_id,
                         occurred_at: now,
-                        subject: ActivitySubject::Card(card_id),
+                        subject: activity_subject,
                         details: ActivityDetails::Started {
-                            subject: TrackedSubject::Card,
+                            subject: activity_kind,
                             event_id: started_event_id.to_string(),
                         },
                     },

@@ -2,12 +2,12 @@ use axum::http::StatusCode;
 use daibx_api::core::utc_instant::UtcInstant;
 use serde_json::json;
 use sqlx::PgPool;
-use uuid::Uuid;
 
 use crate::board_lists::create::{board_with_lists, list_id};
 use crate::calendar_events::create::event_id;
 use crate::card_schedules::create::read_card;
 use crate::card_schedules::reads::read_board;
+use crate::cards::cases::{add_step, put_card_in_group, read_group_tasks};
 use crate::cards::create::{board_with_cards, card_id, card_titles_by_list};
 use crate::cards::history::{drag_card, move_shapes, read_history, shape};
 use crate::support::{
@@ -15,10 +15,9 @@ use crate::support::{
     sign_in_new_person,
 };
 use crate::tasks::completion::set_task_done;
-use crate::tasks::create::{add_task, task_id_named};
-use crate::tasks::import::import_group;
+use crate::tasks::create::{create_group_id, task_id_named};
 use crate::tracking::finish::post_finish;
-use crate::tracking::start::{start_card, start_task};
+use crate::tracking::start::{add_top_level_task, start_card, start_task};
 
 pub async fn put_triggers(
     db_pool: &PgPool,
@@ -78,19 +77,16 @@ pub async fn import_linked_tasks(
     card_id: &str,
     task_names: &[&str],
 ) -> serde_json::Value {
-    let mut imported_tasks: Vec<serde_json::Value> = task_names
-        .iter()
-        .map(|task_name| json!({ "name": task_name, "card": card_id, "tasks": [] }))
-        .collect();
-    imported_tasks.push(json!({ "name": "Inbox zero", "tasks": [] }));
-    let response = import_group(
+    let mut card_detail = serde_json::Value::Null;
+    for task_name in task_names {
+        card_detail = add_step(db_pool, signed_in_person, card_id, task_name).await;
+    }
+    read_group_tasks(
         db_pool,
         signed_in_person,
-        json!({ "name": "Today", "tasks": imported_tasks }),
+        card_detail["card"]["groupId"].as_str().expect("a group id"),
     )
-    .await;
-    assert_eq!(response.status(), StatusCode::CREATED);
-    response_json(response).await
+    .await
 }
 
 async fn finish_now(
@@ -281,13 +277,8 @@ async fn completing_the_last_open_linked_task_moves_the_card_to_its_finished_col
 
     set_task_done(&db_pool, &signed_in_person, &draft_task_id, true).await;
     set_task_done(&db_pool, &signed_in_person, &draft_task_id, false).await;
-    set_task_done(
-        &db_pool,
-        &signed_in_person,
-        &task_id_named(&group_tasks, "Inbox zero"),
-        true,
-    )
-    .await;
+    let (errand_task_id, _) = add_top_level_task(&db_pool, &signed_in_person, "Inbox zero").await;
+    set_task_done(&db_pool, &signed_in_person, &errand_task_id, true).await;
     set_task_done(&db_pool, &signed_in_person, &draft_task_id, true).await;
     let titles_before_last = titles_in(&db_pool, &signed_in_person, &release_board, "To Do").await;
     set_task_done(
@@ -347,7 +338,7 @@ async fn marking_the_last_task_done_from_finish_moves_the_card_too(db_pool: PgPo
 }
 
 #[sqlx::test]
-async fn a_top_level_task_s_open_subtasks_on_the_same_card_count_as_completed(db_pool: PgPool) {
+async fn a_task_card_moves_when_its_own_task_is_done_with_its_steps(db_pool: PgPool) {
     let signed_in_person = sign_in_new_person(&db_pool).await;
     let release_board = release_board(&db_pool, &signed_in_person).await;
     save_triggers(
@@ -357,37 +348,35 @@ async fn a_top_level_task_s_open_subtasks_on_the_same_card_count_as_completed(db
         json!({ "finishedListId": release_board.done_list_id }),
     )
     .await;
-    let group_tasks = import_linked_tasks(
+    let group_id = create_group_id(&db_pool, &signed_in_person).await;
+    put_card_in_group(
         &db_pool,
         &signed_in_person,
         &release_board.card_id,
-        &["Ship"],
+        &group_id,
     )
     .await;
-    let ship_task_id = task_id_named(&group_tasks, "Ship");
-    let group_id = group_tasks["group"]["id"].as_str().expect("a group id");
-    let with_subtask = add_task(
+    let card_detail = add_step(
         &db_pool,
         &signed_in_person,
-        group_id,
+        &release_board.card_id,
         "Tag the build",
-        Some(&ship_task_id),
     )
     .await;
-    let subtask_id =
-        Uuid::parse_str(&task_id_named(&with_subtask, "Tag the build")).expect("a task id");
-    sqlx::query("UPDATE tasks SET card_id = $1 WHERE id = $2")
-        .bind(Uuid::parse_str(&release_board.card_id).expect("a card id"))
-        .bind(subtask_id)
-        .execute(&db_pool)
-        .await
-        .expect("the subtask should link");
 
-    set_task_done(&db_pool, &signed_in_person, &ship_task_id, true).await;
+    set_task_done(
+        &db_pool,
+        &signed_in_person,
+        card_detail["card"]["taskId"].as_str().expect("a task id"),
+        true,
+    )
+    .await;
 
     assert_eq!(
         move_shapes(&read_history(&db_pool, &signed_in_person, &release_board.card_id).await),
-        vec![json!({ "from": "To Do", "to": "Done", "reason": "finished", "taskTitle": "Ship" })]
+        vec![
+            json!({ "from": "To Do", "to": "Done", "reason": "finished", "taskTitle": "Release" })
+        ]
     );
 }
 

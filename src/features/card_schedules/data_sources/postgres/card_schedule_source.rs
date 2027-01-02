@@ -235,7 +235,7 @@ impl PostgresCardScheduleSource {
             r#"SELECT card_schedules.id,
                       card_schedules.card_id,
                       card_schedules.board_id,
-                      cards.title AS card_title,
+                      card_items.title AS "card_title!",
                       card_schedules.target_list_id,
                       board_lists.name AS "target_list_name?",
                       card_schedules.time_zone,
@@ -247,7 +247,7 @@ impl PostgresCardScheduleSource {
                       card_schedules.paused,
                       (extract(epoch FROM card_schedules.next_run_at) * 1000)::bigint AS next_run_at_millis
                FROM card_schedules
-               JOIN cards ON cards.id = card_schedules.card_id
+               JOIN card_items ON card_items.id = card_schedules.card_id
                LEFT JOIN board_lists ON board_lists.id = card_schedules.target_list_id
                WHERE card_schedules.id = $2 AND card_schedules.user_id = $1
                FOR UPDATE OF card_schedules"#,
@@ -269,7 +269,7 @@ impl PostgresCardScheduleSource {
             r#"SELECT card_schedules.id,
                       card_schedules.card_id,
                       card_schedules.board_id,
-                      cards.title AS card_title,
+                      card_items.title AS "card_title!",
                       card_schedules.target_list_id,
                       board_lists.name AS "target_list_name?",
                       card_schedules.time_zone,
@@ -281,7 +281,7 @@ impl PostgresCardScheduleSource {
                       card_schedules.paused,
                       (extract(epoch FROM card_schedules.next_run_at) * 1000)::bigint AS next_run_at_millis
                FROM card_schedules
-               JOIN cards ON cards.id = card_schedules.card_id
+               JOIN card_items ON card_items.id = card_schedules.card_id
                LEFT JOIN board_lists ON board_lists.id = card_schedules.target_list_id
                WHERE card_schedules.card_id = $1
                ORDER BY card_schedules.id"#,
@@ -302,7 +302,7 @@ impl PostgresCardScheduleSource {
             r#"SELECT card_schedules.id,
                       card_schedules.card_id,
                       card_schedules.board_id,
-                      cards.title AS card_title,
+                      card_items.title AS "card_title!",
                       card_schedules.target_list_id,
                       board_lists.name AS "target_list_name?",
                       card_schedules.time_zone,
@@ -314,7 +314,7 @@ impl PostgresCardScheduleSource {
                       card_schedules.paused,
                       (extract(epoch FROM card_schedules.next_run_at) * 1000)::bigint AS next_run_at_millis
                FROM card_schedules
-               JOIN cards ON cards.id = card_schedules.card_id
+               JOIN card_items ON card_items.id = card_schedules.card_id
                JOIN board_lists ON board_lists.id = card_schedules.target_list_id
                WHERE card_schedules.user_id = $1
                  AND NOT card_schedules.paused

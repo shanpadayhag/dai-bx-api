@@ -56,11 +56,10 @@ send_json() {
 }
 
 time_card_moves() {
-  local tasks move_id call_number answer
-  tasks="$(python3 -c 'import json, sys
-print(json.dumps({"name": "Card move timing", "tasks": [
-    {"name": f"Timed task {number}", "card": sys.argv[1], "tasks": []} for number in range(1, 11)]}))' "$card_id")"
-  send_json POST /task-groups/import "$tasks" > /dev/null
+  local move_id call_number answer
+  for ((call_number = 1; call_number <= 10; call_number++)); do
+    send_json POST "/cards/$card_id/steps" "{\"name\":\"Timed task $call_number\"}" > /dev/null
+  done
   send_json PATCH "/lists/$second_list_id" '{"onEnter":"completeTasks"}' > /dev/null
   for ((call_number = 1; call_number <= CALL_COUNT; call_number++)); do
     answer="$(send_json POST "/cards/$card_id/move" "{\"listId\":\"$second_list_id\",\"position\":0}")"

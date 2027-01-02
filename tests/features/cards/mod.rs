@@ -1,5 +1,6 @@
 pub mod archive;
 pub mod automations;
+pub mod cases;
 pub mod create;
 mod delete;
 pub mod history;

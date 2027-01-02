@@ -80,7 +80,7 @@ impl PostgresActivitySource {
                  new_entries.kind,
                  new_entries.task_id,
                  new_entries.card_id,
-                 coalesce(tasks.name, cards.title),
+                 coalesce(tasks.name, card_items.title),
                  coalesce(task_groups.name, boards.name),
                  new_entries.details
              FROM unnest(
@@ -90,9 +90,10 @@ impl PostgresActivitySource {
              LEFT JOIN tasks
                  ON tasks.id = new_entries.task_id AND tasks.user_id = new_entries.user_id
              LEFT JOIN task_groups ON task_groups.id = tasks.group_id
-             LEFT JOIN cards
-                 ON cards.id = new_entries.card_id AND cards.user_id = new_entries.user_id
-             LEFT JOIN boards ON boards.id = cards.board_id",
+             LEFT JOIN card_items
+                 ON card_items.id = new_entries.card_id
+                AND card_items.user_id = new_entries.user_id
+             LEFT JOIN boards ON boards.id = card_items.board_id",
             &entry_rows.ids,
             &entry_rows.user_ids,
             &entry_rows.occurred_at_millis,

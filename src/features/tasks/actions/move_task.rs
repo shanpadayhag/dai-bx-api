@@ -217,6 +217,15 @@ impl<'a> MoveTask<'a> {
         destination_group_id: Uuid,
         parent_task_id: Uuid,
     ) -> Result<(), TaskError> {
+        if self
+            .postgres_task_source
+            .is_on_a_board(&mut *connection, task_id)
+            .await?
+        {
+            return Err(TaskError::Conflict(String::from(
+                "This task is on the board, so it can't become a step. Take it off the board first.",
+            )));
+        }
         if destination_group_id == source_group_id
             && self
                 .postgres_task_source
